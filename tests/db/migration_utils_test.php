@@ -53,6 +53,7 @@ class migration_utils_test extends advanced_testcase {
      * @dataProvider to_new_name_exception_data_provider
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('to_new_name_exception_data_provider')]
     public function test_to_new_name_and_value_exceptions(
         $stepdataname,
         $stepdatavalue,
@@ -65,7 +66,7 @@ class migration_utils_test extends advanced_testcase {
         stepdata_migration_utils::to_new_name($stepdataname, $stepdatavalue, $attemptorder, $cols);
     }
 
-    public function to_new_name_exception_data_provider() {
+    public static function to_new_name_exception_data_provider() {
         $defaultorder = [4,5,6,7];
         $defaultcols = [8,9,10,11];
         $goodcolid = '8';

@@ -27,6 +27,7 @@ global $CFG;
 require_once $CFG->dirroot . '/backup/util/includes/backup_includes.php';
 require_once $CFG->dirroot . '/backup/util/includes/restore_includes.php';
 require_once $CFG->dirroot . '/course/externallib.php';
+require_once $CFG->dirroot . '/question/type/matrix/tests/helper.php';
 
 /**
  * Tests for the matrix question type backup and restore logic.
@@ -42,6 +43,7 @@ final class backup_test extends \advanced_testcase {
      * i.e. the copy of the questions look the same but is not exactly the same (db ids)
      * @dataProvider duplicate_matrix_question_data_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('duplicate_matrix_question_data_provider')]
     public function test_duplicate_matrix_question(
         bool $allowautopass
     ): void {
@@ -72,7 +74,7 @@ final class backup_test extends \advanced_testcase {
 
         // Duplicate the page.
         // As the questions are inside a quiz category, they will be copied not mapped
-        duplicate_module($course, get_fast_modinfo($course)->get_cm($quiz->cmid));
+        \qtype_matrix_test_helper::duplicate_cm($course, $quiz->cmid);
 
         // Verify the copied quiz exists.
         $this->assertCount($numquizzes + 1, get_fast_modinfo($course)->instances['quiz']);
@@ -130,7 +132,65 @@ final class backup_test extends \advanced_testcase {
         }
     }
 
-    public function duplicate_matrix_question_data_provider() {
+    /**
+     * Duplicate a quiz containing a matrix question with files in its rows/cols:
+     * the files must be restored for the rows/cols of the copied question.
+     */
+    public function test_duplicate_matrix_question_with_files(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $coregenerator = $this->getDataGenerator();
+        /** @var core_question_generator $questiongenerator */
+        $questiongenerator = $coregenerator->get_plugin_generator('core_question');
+
+        $course = $coregenerator->create_course();
+        $quiz = $coregenerator->create_module('quiz', ['course' => $course->id]);
+        $quizcontext = \context_module::instance($quiz->cmid);
+        $cat = $questiongenerator->create_question_category(['contextid' => $quizcontext->id]);
+        $question = $questiongenerator->create_question('matrix', 'default', ['category' => $cat->id]);
+        \qtype_matrix_test_helper::add_files_to_matrix_question($question->id, $quizcontext->id);
+
+        $newcm = \qtype_matrix_test_helper::duplicate_cm($course, $quiz->cmid);
+        $newquizcontext = \context_module::instance($newcm->id);
+
+        $copiedquestionid = $DB->get_field_sql("
+                SELECT MAX(id)
+                  FROM {question}
+                 WHERE qtype = ?
+                ", ['matrix']);
+        $this->assertNotEquals($question->id, $copiedquestionid);
+        $original = \qtype_matrix::retrieve_matrix($question->id);
+        $copy = \qtype_matrix::retrieve_matrix($copiedquestionid);
+
+        $areas = [];
+        $copyrowids = array_keys($copy->rows);
+        foreach (array_keys($original->rows) as $index => $rowid) {
+            foreach (\qtype_matrix::row_file_areas() as $filearea) {
+                $areas[] = [$filearea, $rowid, $copyrowids[$index]];
+            }
+        }
+        $copycolids = array_keys($copy->cols);
+        foreach (array_keys($original->cols) as $index => $colid) {
+            foreach (\qtype_matrix::col_file_areas() as $filearea) {
+                $areas[] = [$filearea, $colid, $copycolids[$index]];
+            }
+        }
+        foreach ($areas as [$filearea, $originalid, $copyid]) {
+            // The file keeps its name (built from the original id) but belongs to the copied row/col.
+            $this->assertEquals(
+                ["{$filearea}_{$originalid}.txt"],
+                \qtype_matrix_test_helper::get_matrix_filenames($newquizcontext->id, $filearea, $copyid)
+            );
+            // The original is untouched.
+            $this->assertEquals(
+                ["{$filearea}_{$originalid}.txt"],
+                \qtype_matrix_test_helper::get_matrix_filenames($quizcontext->id, $filearea, $originalid)
+            );
+        }
+    }
+
+    public static function duplicate_matrix_question_data_provider() {
         return [
             'No Autopass' => [false],
             'Autopass on' => [true],
@@ -141,11 +201,13 @@ final class backup_test extends \advanced_testcase {
      * @dataProvider get_matrix_test_questions
      * @param string $testquestion - The question to check
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_matrix_test_questions')]
     public function test_core_repeated_restore_quiz_with_duplicated_questions($testquestion):void {
         global $CFG;
         $this->resetAfterTest();
         require_once($CFG->dirroot . '/mod/quiz/tests/backup/repeated_restore_test.php');
-        $coreTest = new repeated_restore_test();
+        // PHPUnit 10+: a TestCase must be constructed with the name of the test method.
+        $coreTest = new repeated_restore_test('test_restore_quiz_with_duplicate_questions');
         $coreTest->test_restore_quiz_with_duplicate_questions('matrix', $testquestion);
     }
 
@@ -153,11 +215,13 @@ final class backup_test extends \advanced_testcase {
      * @dataProvider get_matrix_test_questions
      * @param string $testquestion - The question to check
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_matrix_test_questions')]
     public function test_core_repeated_restore_quiz_with_edited_questions($testquestion):void {
         global $CFG;
         $this->resetAfterTest();
         require_once($CFG->dirroot . '/mod/quiz/tests/backup/repeated_restore_test.php');
-        $coreTest = new repeated_restore_test();
+        // PHPUnit 10+: a TestCase must be constructed with the name of the test method.
+        $coreTest = new repeated_restore_test('test_restore_quiz_with_edited_questions');
         $coreTest->test_restore_quiz_with_edited_questions('matrix', $testquestion);
     }
 

@@ -80,7 +80,7 @@
   }
 }
 
-  /* Modifications necessary for the correct display of edit mode with theme_unil */
+/* Modifications necessary for the correct display of edit mode with theme_unil */
 
 body#page-question-type-matrix #fgroup_id_matrix fieldset {
   margin-left: 0;
@@ -99,4 +99,14 @@ body#page-question-type-matrix div#region-main {
   background-color: white;
   color: black;
   padding: 0 5px 5px 5px;
+}
+
+body#page-question-type-matrix #fgroup_id_matrix > .col-md-3 {
+  /* stylelint-disable-next-line declaration-no-important */
+  display: none !important;
+}
+
+body#page-question-type-matrix #fgroup_id_matrix > .col-md-9 {
+  flex: 0 0 100%;
+  max-width: 100%;
 }

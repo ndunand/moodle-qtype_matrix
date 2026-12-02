@@ -31,10 +31,10 @@ Feature: Grading and regrading using new versions of matrix questions should wor
       | ID number     | 123                                               |
       | id_shuffleanswers | 1                                        |
       | id_multiple | 0                                        |
-      | rows_shorttext[0] | one                                           |
-      | rows_shorttext[1] | two                                           |
-      | rows_shorttext[2] | three                                           |
-      | rows_shorttext[3] | four                                           |
+      | id_rows_shorttext_0 | one                                           |
+      | id_rows_shorttext_1 | two                                           |
+      | id_rows_shorttext_2 | three                                           |
+      | id_rows_shorttext_3 | four                                           |
       | cols_shorttext[0] | col1                                           |
       | cols_shorttext[1] | col2                                           |
     And I log out
@@ -57,10 +57,10 @@ Feature: Grading and regrading using new versions of matrix questions should wor
       | Question text | Default K-Prime question v2                       |
       | ID number     | 123 v2                                            |
       | id_shuffleanswers | 1                                        |
-      | rows_shorttext[0] | onev2                                           |
-      | rows_shorttext[1] | twov2                                           |
-      | rows_shorttext[2] | threev2                                           |
-      | rows_shorttext[3] | fourv2                                           |
+      | id_rows_shorttext_0 | onev2                                           |
+      | id_rows_shorttext_1 | twov2                                           |
+      | id_rows_shorttext_2 | threev2                                           |
+      | id_rows_shorttext_3 | fourv2                                           |
       | cols_shorttext[0] | col1v2                                           |
       | cols_shorttext[1] | col2v2                                           |
     And I press "id_submitbutton"

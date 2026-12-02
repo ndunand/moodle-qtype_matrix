@@ -32,4 +32,24 @@ if ($ADMIN->fulltree) {
         new lang_string('allow_autopass', 'qtype_matrix'),
         new lang_string('allow_autopass_desc', 'qtype_matrix'), '0',
         '1', '0'));
+
+    $rowsoptions = array_combine(range(10, 50, 10), range(10, 50, 10));
+
+    $settings->add(new admin_setting_configselect(
+        'qtype_matrix/maxrows',
+        get_string('maxrows', 'qtype_matrix'),
+        get_string('maxrows_desc', 'qtype_matrix'),
+        '40',
+        $rowsoptions
+    ));
+
+    $colsoptions = array_combine(range(5, 10), range(5, 10));
+
+    $settings->add(new admin_setting_configselect(
+        'qtype_matrix/maxcols',
+        get_string('maxcols', 'qtype_matrix'),
+        get_string('maxcols_desc', 'qtype_matrix'),
+        '5',
+        $colsoptions
+    ));
 }

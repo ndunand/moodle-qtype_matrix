@@ -31,10 +31,10 @@ Feature: Managing matrix question versions via the form should work
       | Question text | Default K-Prime question                          |
       | ID number     | 123                                               |
       | id_shuffleanswers | 1                                        |
-      | rows_shorttext[0] | one                                           |
-      | rows_shorttext[1] | two                                           |
-      | rows_shorttext[2] | three                                           |
-      | rows_shorttext[3] | four                                           |
+      | id_rows_shorttext_0 | one                                           |
+      | id_rows_shorttext_1 | two                                           |
+      | id_rows_shorttext_2 | three                                           |
+      | id_rows_shorttext_3 | four                                           |
       | cols_shorttext[0] | col1                                           |
       | cols_shorttext[1] | col2                                           |
     And I press "id_submitbutton"
@@ -56,10 +56,10 @@ Feature: Managing matrix question versions via the form should work
       | Question text | Default K-Prime question                          |
       | ID number     | 123                                               |
       | id_shuffleanswers | 1                                        |
-      | rows_shorttext[0] | one                                           |
-      | rows_shorttext[1] | two                                           |
-      | rows_shorttext[2] | three                                           |
-      | rows_shorttext[3] | four                                           |
+      | id_rows_shorttext_0 | one                                           |
+      | id_rows_shorttext_1 | two                                           |
+      | id_rows_shorttext_2 | three                                           |
+      | id_rows_shorttext_3 | four                                           |
       | cols_shorttext[0] | col1                                           |
       | cols_shorttext[1] | col2                                           |
     And I press "id_submitbutton"
@@ -71,10 +71,10 @@ Feature: Managing matrix question versions via the form should work
       | Question text | Default K-Prime question v2                       |
       | ID number     | 123 v2                                            |
       | id_shuffleanswers | 1                                        |
-      | rows_shorttext[0] | onev2                                           |
-      | rows_shorttext[1] | twov2                                           |
-      | rows_shorttext[2] | threev2                                           |
-      | rows_shorttext[3] | fourv2                                           |
+      | id_rows_shorttext_0 | onev2                                           |
+      | id_rows_shorttext_1 | twov2                                           |
+      | id_rows_shorttext_2 | threev2                                           |
+      | id_rows_shorttext_3 | fourv2                                           |
       | cols_shorttext[0] | col1v2                                           |
       | cols_shorttext[1] | col2v2                                           |
     And I press "id_submitbutton"
@@ -86,10 +86,10 @@ Feature: Managing matrix question versions via the form should work
       | Question text | Default K-Prime question v3                       |
       | ID number     | 123 v3                                            |
       | id_shuffleanswers | 1                                        |
-      | rows_shorttext[0] | onev3                                           |
-      | rows_shorttext[1] | twov3                                           |
-      | rows_shorttext[2] | threev3                                           |
-      | rows_shorttext[3] | fourv3                                           |
+      | id_rows_shorttext_0 | onev3                                           |
+      | id_rows_shorttext_1 | twov3                                           |
+      | id_rows_shorttext_2 | threev3                                           |
+      | id_rows_shorttext_3 | fourv3                                           |
       | cols_shorttext[0] | col1v3                                           |
       | cols_shorttext[1] | col2v3                                           |
     And I press "id_submitbutton"
@@ -101,10 +101,10 @@ Feature: Managing matrix question versions via the form should work
     And the field "Question text" matches value "Default K-Prime question"
     And the field "ID number" matches value "123"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "one"
-    And the field "rows_shorttext[1]" matches value "two"
-    And the field "rows_shorttext[2]" matches value "three"
-    And the field "rows_shorttext[3]" matches value "four"
+    And the field "id_rows_shorttext_0" matches value "one"
+    And the field "id_rows_shorttext_1" matches value "two"
+    And the field "id_rows_shorttext_2" matches value "three"
+    And the field "id_rows_shorttext_3" matches value "four"
     And the field "cols_shorttext[0]" matches value "col1"
     And the field "cols_shorttext[1]" matches value "col2"
     And I am on the "matrix-002" "core_question > edit" page
@@ -112,10 +112,10 @@ Feature: Managing matrix question versions via the form should work
     And the field "Question text" matches value "Default K-Prime question v2"
     And the field "ID number" matches value "123 v2"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "onev2"
-    And the field "rows_shorttext[1]" matches value "twov2"
-    And the field "rows_shorttext[2]" matches value "threev2"
-    And the field "rows_shorttext[3]" matches value "fourv2"
+    And the field "id_rows_shorttext_0" matches value "onev2"
+    And the field "id_rows_shorttext_1" matches value "twov2"
+    And the field "id_rows_shorttext_2" matches value "threev2"
+    And the field "id_rows_shorttext_3" matches value "fourv2"
     And the field "cols_shorttext[0]" matches value "col1v2"
     And the field "cols_shorttext[1]" matches value "col2v2"
     And I am on the "matrix-003" "core_question > edit" page
@@ -123,10 +123,10 @@ Feature: Managing matrix question versions via the form should work
     And the field "Question text" matches value "Default K-Prime question v3"
     And the field "ID number" matches value "123 v3"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "onev3"
-    And the field "rows_shorttext[1]" matches value "twov3"
-    And the field "rows_shorttext[2]" matches value "threev3"
-    And the field "rows_shorttext[3]" matches value "fourv3"
+    And the field "id_rows_shorttext_0" matches value "onev3"
+    And the field "id_rows_shorttext_1" matches value "twov3"
+    And the field "id_rows_shorttext_2" matches value "threev3"
+    And the field "id_rows_shorttext_3" matches value "fourv3"
     And the field "cols_shorttext[0]" matches value "col1v3"
     And the field "cols_shorttext[1]" matches value "col2v3"
     And I am on the "Course 1" "core_question > course question bank" page
@@ -138,10 +138,10 @@ Feature: Managing matrix question versions via the form should work
     And the field "Question text" matches value "Default K-Prime question"
     And the field "ID number" matches value "123"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "one"
-    And the field "rows_shorttext[1]" matches value "two"
-    And the field "rows_shorttext[2]" matches value "three"
-    And the field "rows_shorttext[3]" matches value "four"
+    And the field "id_rows_shorttext_0" matches value "one"
+    And the field "id_rows_shorttext_1" matches value "two"
+    And the field "id_rows_shorttext_2" matches value "three"
+    And the field "id_rows_shorttext_3" matches value "four"
     And the field "cols_shorttext[0]" matches value "col1"
     And the field "cols_shorttext[1]" matches value "col2"
     And I am on the "matrix-003" "core_question > edit" page
@@ -149,9 +149,9 @@ Feature: Managing matrix question versions via the form should work
     And the field "Question text" matches value "Default K-Prime question v3"
     And the field "ID number" matches value "123 v3"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "onev3"
-    And the field "rows_shorttext[1]" matches value "twov3"
-    And the field "rows_shorttext[2]" matches value "threev3"
-    And the field "rows_shorttext[3]" matches value "fourv3"
+    And the field "id_rows_shorttext_0" matches value "onev3"
+    And the field "id_rows_shorttext_1" matches value "twov3"
+    And the field "id_rows_shorttext_2" matches value "threev3"
+    And the field "id_rows_shorttext_3" matches value "fourv3"
     And the field "cols_shorttext[0]" matches value "col1v3"
     And the field "cols_shorttext[1]" matches value "col2v3"

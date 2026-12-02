@@ -26,6 +26,9 @@
 .que.matrix .formulation table.matrix tbody td {
     border-width: 1px;
 }
+.que.matrix .formulation table.matrix tbody th {
+    font-weight: normal;
+}
 .que.matrix .formulation table.matrix td,
 .que.matrix .formulation table.matrix th {
     text-align: left;
@@ -130,35 +133,13 @@
     background-color: #848484;
     color: #000;
 }
-.quedit.matrix .popup {
-    display: none;
-    position: absolute;
-    background-color: #fff;
-    min-width: 383px;
-    padding: 0;
-    margin-left: 0;
-    z-index: 1;
-}
-.quedit.matrix .popup .title {
-    display: block;
+.quedit.matrix .qtype_matrix_modal {
+    font-weight: normal;
     text-align: left;
-    font-weight: bold;
-    padding-right: 8px;
-    padding-left: 8px;
-    padding-bottom: 8px;
-    padding-top: 6px;
-    margin-top: 0;
-    margin-bottom: 0;
-    border-color: #bbb;
-    border-width: 1px;
-    border-style: solid;
-    border-bottom-style: none;
+    white-space: normal;
 }
-.quedit.matrix .popup .pbutton.close {
-    float: right;
-    color: #000;
-    min-width: 16px;
-    margin: 3px;
+.quedit.matrix .input-group > .qtype_matrix_modal {
+    display: none;
 }
 .button {
     border-style: solid;
@@ -176,15 +157,6 @@
     color: black;
     background-position: 1px center;
     padding-left: 20px;
-}
-.quedit.matrix .popup .pbutton.close {
-    background-image: url([[pix:qtype_matrix|close]]);
-    background-repeat: no-repeat;
-    background-position: center center;
-    vertical-align: super;
-    width: 20px;
-    height: 20px;
-    color: transparent;
 }
 .que.matrix.qtype_matrix_dndui table.matrix th,
 .que.matrix.qtype_matrix_dndui table.matrix td {
@@ -260,4 +232,26 @@ body#page-question-type-matrix div#region-main {
     background-color: white;
     color: black;
     padding: 0 5px 5px 5px;
+}
+body#page-question-type-matrix #fgroup_id_matrix > .col-md-3 {
+    /* stylelint-disable-next-line declaration-no-important */
+    display: none !important;
+}
+body#page-question-type-matrix #fgroup_id_matrix > .col-md-9 {
+    flex: 0 0 100%;
+    max-width: 100%;
+}
+/*
+ * TinyMCE fullscreen on the matrix edit form.
+ */
+body#page-question-type-matrix.tox-fullscreen .tox.tox-tinymce-aux {
+    /* stylelint-disable-next-line declaration-no-important */
+    position: fixed !important;
+}
+body#page-question-type-matrix.tox-fullscreen .modal-dialog .modal-header {
+    height: auto;
+    padding: var(--bs-modal-header-padding);
+}
+body#page-question-type-matrix.tox-fullscreen .tox-tinymce:not(.tox-fullscreen) .tox-editor-header {
+    visibility: hidden;
 }

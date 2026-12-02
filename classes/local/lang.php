@@ -31,7 +31,7 @@ class lang {
      * @return string
      * @throws coding_exception
      */
-    public static function get(string $identifier, object $a = null): string {
+    public static function get(string $identifier, ?object $a = null): string {
         return get_string($identifier, self::COMPONENT, $a);
     }
 
@@ -79,14 +79,6 @@ class lang {
      * @return string
      * @throws coding_exception
      */
-    public static function col_description(): string {
-        return self::get('cols_description');
-    }
-
-    /**
-     * @return string
-     * @throws coding_exception
-     */
     public static function row_feedback(): string {
         return self::get('rows_feedback');
     }
@@ -95,8 +87,24 @@ class lang {
      * @return string
      * @throws coding_exception
      */
-    public static function row_long(): string {
-        return self::get('rows_description');
+    public static function col_description_title(): string {
+        return self::get('cols_description_title');
+    }
+
+    /**
+     * @return string
+     * @throws coding_exception
+     */
+    public static function row_description_title(): string {
+        return self::get('rows_description_title');
+    }
+
+    /**
+     * @return string
+     * @throws coding_exception
+     */
+    public static function row_feedback_title(): string {
+        return self::get('rows_feedback_title');
     }
 
     /**

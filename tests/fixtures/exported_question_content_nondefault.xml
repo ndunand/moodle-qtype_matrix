@@ -4,7 +4,9 @@
     <usedndui>1</usedndui>
 <!--row: 0-->
     <row>
-        <shorttext>Row 4</shorttext>
+        <shorttext format="html">
+            <text>Row 4</text>
+        </shorttext>
         <description format="html">
             <text>Description 4</text>
         </description>
@@ -14,7 +16,9 @@
     </row>
 <!--row: 1-->
     <row>
-        <shorttext>Row 5</shorttext>
+        <shorttext format="html">
+            <text>Row 5</text>
+        </shorttext>
         <description format="html">
             <text>Description 5</text>
         </description>
@@ -24,7 +28,9 @@
     </row>
 <!--row: 2-->
     <row>
-        <shorttext>Row 6</shorttext>
+        <shorttext format="html">
+            <text>Row 6</text>
+        </shorttext>
         <description format="html">
             <text>Description 6</text>
         </description>
@@ -34,7 +40,9 @@
     </row>
 <!--row: 3-->
     <row>
-        <shorttext>Row 7</shorttext>
+        <shorttext format="html">
+            <text>Row 7</text>
+        </shorttext>
         <description format="html">
             <text>Description 7</text>
         </description>

@@ -20,6 +20,7 @@
  */
 use qtype_matrix\local\qtype_matrix_grading;
 use qtype_matrix\db\question_matrix_store;
+use qtype_matrix\local\setting;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -42,6 +43,11 @@ class qtype_matrix extends question_type {
     public const DEFAULT_SHUFFLEANSWERS = true;
 
     public const DEFAULT_ROW_AUTOPASS = false;
+
+    public const FILEAREA_ROW_SHORTTEXT = 'row_shorttext';
+    public const FILEAREA_ROW_DESCRIPTION = 'row_description';
+    public const FILEAREA_ROW_FEEDBACK = 'row_feedback';
+    public const FILEAREA_COL_DESCRIPTION = 'col_description';
 
     public static function clean_data($questiondata, bool $useoptions = false) {
         $datasource = $questiondata;
@@ -107,8 +113,98 @@ class qtype_matrix extends question_type {
         if (empty($questionid)) {
             return;
         }
+        // The files must be deleted while the rows/cols still exist: their ids are the file itemids.
+        $this->delete_matrix_files($questionid, $contextid ?? self::get_question_contextid($questionid));
         $this->delete_question_options($questionid);
         parent::delete_question($questionid, $contextid);
+    }
+
+    /**
+     * Move the files of the rows/cols when the question is moved to another context.
+     *
+     * @param int $questionid
+     * @param int $oldcontextid
+     * @param int $newcontextid
+     */
+    public function move_files($questionid, $oldcontextid, $newcontextid) {
+        parent::move_files($questionid, $oldcontextid, $newcontextid);
+
+        $fs = get_file_storage();
+        foreach (self::get_matrix_file_areas($questionid) as [$filearea, $itemid]) {
+            $fs->move_area_files_to_new_context($oldcontextid, $newcontextid, 'qtype_matrix', $filearea, $itemid);
+        }
+    }
+
+    /**
+     * Delete the files of the rows/cols of a question.
+     *
+     * @param int $questionid
+     * @param int|null $contextid
+     */
+    protected function delete_matrix_files(int $questionid, ?int $contextid): void {
+        if (empty($contextid)) {
+            return;
+        }
+        $fs = get_file_storage();
+        foreach (self::get_matrix_file_areas($questionid) as [$filearea, $itemid]) {
+            $fs->delete_area_files($contextid, 'qtype_matrix', $filearea, $itemid);
+        }
+    }
+
+    /**
+     * The file areas used by the rows/cols of a question, as [filearea, itemid] pairs.
+     *
+     * @param int $questionid
+     * @return array
+     */
+    protected static function get_matrix_file_areas(int $questionid): array {
+        $matrix = self::retrieve_matrix($questionid);
+        if (!$matrix) {
+            return [];
+        }
+        $areas = [];
+        foreach (array_keys($matrix->rows) as $rowid) {
+            foreach (self::row_file_areas() as $filearea) {
+                $areas[] = [$filearea, (int) $rowid];
+            }
+        }
+        foreach (array_keys($matrix->cols) as $colid) {
+            $areas[] = [self::FILEAREA_COL_DESCRIPTION, (int) $colid];
+        }
+        return $areas;
+    }
+
+    /**
+     * @return string[] The file areas whose itemid is a row id.
+     */
+    public static function row_file_areas(): array {
+        return [self::FILEAREA_ROW_SHORTTEXT, self::FILEAREA_ROW_DESCRIPTION, self::FILEAREA_ROW_FEEDBACK];
+    }
+
+    /**
+     * @return string[] The file areas whose itemid is a column id.
+     */
+    public static function col_file_areas(): array {
+        return [self::FILEAREA_COL_DESCRIPTION];
+    }
+
+    /**
+     * Context id of a question (the context of its category).
+     *
+     * @param int $questionid
+     * @return int|null
+     */
+    protected static function get_question_contextid(int $questionid): ?int {
+        global $DB;
+        $contextid = $DB->get_field_sql(
+            'SELECT qc.contextid
+               FROM {question_versions} qv
+               JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+               JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
+              WHERE qv.questionid = :questionid',
+            ['questionid' => $questionid]
+        );
+        return $contextid ? (int) $contextid : null;
     }
 
     /**
@@ -182,36 +278,150 @@ class qtype_matrix extends question_type {
      * @param int $matrixid - the matrix id to store dimension data for
      * @param bool $isrow - whether we want to store rows or cols
      * @param int $questionversion - the version the saved question has
+     * @param context $context
      * @return array - the database ids of existing dimension records for the matrix
      */
-    private function save_dimension($fromform, int $matrixid, bool $isrow, int $questionversion):array {
+    private function save_dimension(
+        $fromform,
+        int $matrixid,
+        bool $isrow,
+        int $questionversion,
+        \context $context
+    ): array {
         $store = new question_matrix_store();
         $dim = $isrow ? 'row' : 'col';
         $dimids = [];
 
-        foreach ($fromform->{$dim.'s_shorttext'} as $i => $short) {
-            if (!$short) {
+        foreach ($fromform->{$dim . 's_shorttext'} as $i => $short) {
+            // rows_shorttext is an editor field, cols_shorttext is a plain text field.
+            $shorttext = $isrow ? self::to_editor_value($short)['text'] : (string) $short;
+
+            if (html_is_blank($shorttext)) {
                 continue;
             }
+
             $dimrecord = (object) [
                 'matrixid' => $matrixid,
-                'shorttext' => $short,
-                'description' => $fromform->{$dim.'s_description'}[$i]['text'],
+                'shorttext' => $shorttext,
+                'description' => self::to_editor_value($fromform->{$dim . 's_description'}[$i] ?? null)['text'],
             ];
+
             if ($isrow) {
-                $dimrecord->feedback = $fromform->{'rows_feedback'}[$i]['text'];
+                $dimrecord->feedback = self::to_editor_value($fromform->rows_feedback[$i] ?? null)['text'];
                 $dimrecord->autopass = false;
+
                 if ($questionversion > 1) {
-                    $dimrecord->autopass = $fromform->{'rows_autopass'}[$i] ?? false;
+                    $dimrecord->autopass = $fromform->rows_autopass[$i] ?? false;
                 }
+
+                // Insert first to get the row ID used as the filearea itemid.
+                $newdimid = $store->insert_matrix_row($dimrecord);
+            } else {
+                // Insert first to get the column ID used as the filearea itemid.
+                $newdimid = $store->insert_matrix_col($dimrecord);
             }
-            $newdimid = $store->{'insert_matrix_'.$dim}($dimrecord);
-            if ($newdimid) {
-                $dimids[] = $newdimid;
+
+            if (!$newdimid) {
+                continue;
+            }
+
+            $dimids[] = $newdimid;
+
+            /*
+             * The editor content initially contains draftfile.php URLs.
+             *
+             * file_save_draft_area_files() moves the files to the permanent
+             * file area and returns the processed HTML.
+             */
+            if ($isrow) {
+                $shorttext = $this->save_editor_files(
+                    self::to_editor_value($fromform->rows_shorttext[$i] ?? null),
+                    $newdimid,
+                    qtype_matrix::FILEAREA_ROW_SHORTTEXT,
+                    $context
+                );
+
+                $description = $this->save_editor_files(
+                    self::to_editor_value($fromform->rows_description[$i] ?? null),
+                    $newdimid,
+                    qtype_matrix::FILEAREA_ROW_DESCRIPTION,
+                    $context
+                );
+
+                $feedback = $this->save_editor_files(
+                    self::to_editor_value($fromform->rows_feedback[$i] ?? null),
+                    $newdimid,
+                    qtype_matrix::FILEAREA_ROW_FEEDBACK,
+                    $context
+                );
+
+                /*
+                 * Finalise the newly created row with the HTML returned by
+                 * file_save_draft_area_files().
+                 */
+                $store->update_matrix_row((object) [
+                    'id' => $newdimid,
+                    'shorttext' => $shorttext,
+                    'description' => $description,
+                    'feedback' => $feedback,
+                ]);
+            } else {
+                $description = $this->save_editor_files(
+                    self::to_editor_value($fromform->cols_description[$i] ?? null),
+                    $newdimid,
+                    qtype_matrix::FILEAREA_COL_DESCRIPTION,
+                    $context
+                );
+
+                /*
+                 * Finalise the newly created column with the HTML returned by
+                 * file_save_draft_area_files().
+                 */
+                $store->update_matrix_col((object) [
+                    'id' => $newdimid,
+                    'description' => $description,
+                ]);
             }
         }
+
         return $dimids;
     }
+
+    /**
+     * Move the files of an editor to their permanent file area and return the final text.
+     *
+     * Handles both the edit form (draft itemid) and the XML import (draft itemid or file list).
+     *
+     * @param array $editor ['text', 'format', 'itemid' or 'files']
+     * @param int $itemid Row or column id
+     * @param string $filearea
+     * @param context $context
+     * @return string The text with @@PLUGINFILE@@ URLs
+     */
+    private function save_editor_files(
+        array $editor,
+        int $itemid,
+        string $filearea,
+        context $context
+    ): string {
+        return $this->import_or_save_files($editor, $context, 'qtype_matrix', $filearea, $itemid);
+    }
+
+    /**
+     * Normalise an editor value: the rows shorttext used to be a plain text field.
+     *
+     * @param mixed $value Editor array, string or null
+     * @return array ['text' => string, 'format' => int, ...]
+     */
+    private static function to_editor_value($value): array {
+        if (is_array($value)) {
+            $value['text'] = (string) ($value['text'] ?? '');
+            $value['format'] = $value['format'] ?? FORMAT_HTML;
+            return $value;
+        }
+        return ['text' => (string) ($value ?? ''), 'format' => FORMAT_HTML];
+    }
+
     /**
      * Saves question-type specific options.
      * This is called by {@link save_question()} to save the question-type specific data.
@@ -223,18 +433,42 @@ class qtype_matrix extends question_type {
      */
     public function save_question_options($fromform): object {
         global $DB;
+
         $transaction = $DB->start_delegated_transaction();
+
         parent::save_question_options($fromform);
+
         $store = new question_matrix_store();
 
         $questionid = $fromform->id;
 
+        // The context is set by save_question() and by the import. Fall back on the category.
+        if (!empty($fromform->context)) {
+            $context = $fromform->context;
+        } else {
+            $contextid = $DB->get_field('question_categories', 'contextid', ['id' => $fromform->category], MUST_EXIST);
+            $context = \context::instance_by_id($contextid);
+        }
 
         $matrix = (object) $store->get_matrix_by_question_id($questionid);
         $questionversions = get_question_version($questionid);
         $questionversion = $questionversions[array_key_first($questionversions)]->version;
-        $rowids = $this->save_dimension($fromform, $matrix->id,true, $questionversion);
-        $colids = $this->save_dimension($fromform, $matrix->id,false, $questionversion);
+
+        $rowids = $this->save_dimension(
+            $fromform,
+            $matrix->id,
+            true,
+            $questionversion,
+            $context
+        );
+
+        $colids = $this->save_dimension(
+            $fromform,
+            $matrix->id,
+            false,
+            $questionversion,
+            $context
+        );
 
         // FIXME: We should just not validate the form with true if we changed the option (or dynamically change the form with AJAX)
         // When we switch from multiple answers to single answers (or the other
@@ -251,6 +485,7 @@ class qtype_matrix extends question_type {
         // 0 or 1.
         $multiple = $fromform->multiple;
         $weights = $this->to_weight_matrix($fromform, $multiple);
+
         if ($this->is_matrix_empty($weights)) {
             $weights = $this->to_weight_matrix((object) $_POST, !$multiple); // Todo: remove unsafe $_POST.
         }
@@ -258,6 +493,7 @@ class qtype_matrix extends question_type {
         foreach ($rowids as $rowindex => $rowid) {
             foreach ($colids as $colindex => $colid) {
                 $value = $weights[$rowindex][$colindex] ?? false;
+
                 if ($value) {
                     $weight = (object) [
                         'rowid' => $rowid,
@@ -270,6 +506,7 @@ class qtype_matrix extends question_type {
         }
 
         $transaction->allow_commit();
+
         return (object) [];
     }
 
@@ -293,19 +530,17 @@ class qtype_matrix extends question_type {
      *      [ 0 1 0 1 ]
      *
      *
-     * @param object  $fromform         Question's data, either from the question object or from the post
+     * @param object $fromform Question's data, either from the question object or from the post
      * @param boolean $frommultiple Whether we extract from multiple representation or not
      * @result array                    The weights
+     * @throws dml_exception
      */
     public function to_weight_matrix(object $fromform, bool $frommultiple): array {
-        // FIXME: Tests show that you even if it looks like there can only be a 20x20 matrix max, in single mode you could create out-of-bounds references.
-        //        Even that is inconsistent currently, as you can reference too large colindices but not have too many rows
-        // TODO: Should there a be a global limit for rows/cols? I don't think it's enforced consistently yet.
-        // TODO: Do we even need a matrix with 0 value padding in code? Or just a sparse matrix?
+
         $matrix = array_fill(
             0,
-            20,
-            array_fill(0, 20, 0)
+            setting::max_rows(),
+            array_fill(0, setting::max_cols(), 0)
         );
 
         foreach ($matrix as $rowindex => $row) {
@@ -420,23 +655,22 @@ class qtype_matrix extends question_type {
 
         foreach ($rowsxml as $rowxml) {
             // FIXME: Should an empty text for shorttext be OK?
-            $fromform->rows_shorttext[$index] = $format->getpath($rowxml, ['#', 'shorttext', 0, '#'], '');
-            $fromform->rows_description[$index] = [
-                'text' => $format->getpath($rowxml, ['#', 'description', 0, '#', 'text', 0, '#'], ''),
-                'format' => $format->trans_format(
-                    $format->getpath(
-                        $rowxml, ['#', 'description', 0, '@', 'format'], $format->get_format(FORMAT_HTML)
-                    )
-                )
-            ];
-            $fromform->rows_feedback[$index] = [
-                'text' => $format->getpath($rowxml, ['#', 'feedback', 0, '#', 'text', 0, '#'], ''),
-                'format' => $format->trans_format(
-                    $format->getpath(
-                        $rowxml, ['#', 'feedback', 0, '@', 'format'], $format->get_format(FORMAT_HTML)
-                    )
-                )
-            ];
+            $shorttext = $format->getpath($rowxml, ['#', 'shorttext', 0, '#'], '');
+            if (is_array($shorttext)) {
+                // Current format: <shorttext format="html"><text>...</text><file>...</file></shorttext>.
+                $fromform->rows_shorttext[$index] = $format->import_text_with_files(
+                    $rowxml, ['#', 'shorttext', 0], '', $format->get_format(FORMAT_HTML)
+                );
+            } else {
+                // Legacy format: <shorttext>plain text</shorttext>.
+                $fromform->rows_shorttext[$index] = ['text' => $shorttext, 'format' => FORMAT_HTML];
+            }
+            $fromform->rows_description[$index] = $format->import_text_with_files(
+                $rowxml, ['#', 'description', 0], '', $format->get_format(FORMAT_HTML)
+            );
+            $fromform->rows_feedback[$index] = $format->import_text_with_files(
+                $rowxml, ['#', 'feedback', 0], '', $format->get_format(FORMAT_HTML)
+            );
             // Note: Any row autopass values are not imported because a question XML is imported as a new v1 question.
             $fromform->rows_autopass[$index] = '0';
             $index++;
@@ -451,14 +685,9 @@ class qtype_matrix extends question_type {
         foreach ($colsxml as $colxml) {
             // FIXME: Should an empty text for shorttext be OK?
             $fromform->cols_shorttext[$index] = $format->getpath($colxml, ['#', 'shorttext', 0, '#'], '');
-            $fromform->cols_description[$index] = [
-                'text' => $format->getpath($colxml, ['#', 'description', 0, '#', 'text', 0, '#'], ''),
-                'format' => $format->trans_format(
-                    $format->getpath(
-                        $colxml, ['#', 'description', 0, '@', 'format'], $format->get_format(FORMAT_HTML)
-                    )
-                )
-            ];
+            $fromform->cols_description[$index] = $format->import_text_with_files(
+                $colxml, ['#', 'description', 0], '', $format->get_format(FORMAT_HTML)
+            );
             $index++;
         }
 
@@ -503,18 +732,22 @@ class qtype_matrix extends question_type {
             }
         }
         $output = parent::export_to_xml($questiondata, $format, $extra);
+        $contextid = $questiondata->contextid ?? 0;
         // Rows.
         $rowindex = 0;
         foreach ($questiondata->options->rows as $row) {
+            $shorttext = self::to_editor_value($row->shorttext);
             $output .= "<!--row: " . $rowindex . "-->\n";
             $output .= "    <row>\n";
-            $output .= "        <shorttext>" . $row->shorttext . "</shorttext>\n";
-            $output .= "        <description {$format->format($row->description['format'])}>\n";
-            $output .= $format->writetext($row->description['text'], 6);
-            $output .= "        </description>\n";
-            $output .= "        <feedback {$format->format($row->feedback['format'])}>\n";
-            $output .= $format->writetext($row->feedback['text'], 6);
-            $output .= "        </feedback>\n";
+            $output .= $this->export_editor_to_xml(
+                'shorttext', $shorttext, $contextid, self::FILEAREA_ROW_SHORTTEXT, $row->id, $format
+            );
+            $output .= $this->export_editor_to_xml(
+                'description', $row->description, $contextid, self::FILEAREA_ROW_DESCRIPTION, $row->id, $format
+            );
+            $output .= $this->export_editor_to_xml(
+                'feedback', $row->feedback, $contextid, self::FILEAREA_ROW_FEEDBACK, $row->id, $format
+            );
             $output .= "    </row>\n";
             // Note: row autopass values are not exported because a question XML is imported as a new v1 question.
             $rowindex++;
@@ -525,10 +758,10 @@ class qtype_matrix extends question_type {
         foreach ($questiondata->options->cols as $col) {
             $output .= "<!--col: " . $colindex . "-->\n";
             $output .= "    <col>\n";
-            $output .= "        <shorttext>" . $col->shorttext . "</shorttext>\n";
-            $output .= "        <description {$format->format($col->description['format'])}>\n";
-            $output .= $format->writetext($col->description['text'], 6);
-            $output .= "        </description>\n";
+            $output .= "        <shorttext>" . $format->xml_escape($col->shorttext) . "</shorttext>\n";
+            $output .= $this->export_editor_to_xml(
+                'description', $col->description, $contextid, self::FILEAREA_COL_DESCRIPTION, $col->id, $format
+            );
             $output .= "    </col>\n";
             $colindex++;
         }
@@ -546,6 +779,35 @@ class qtype_matrix extends question_type {
             $output .= "    </weights-of-row>\n";
         }
 
+        return $output;
+    }
+
+    /**
+     * Export an editor value (text, format and embedded files) as an XML element.
+     *
+     * @param string $tag
+     * @param array $editor ['text', 'format']
+     * @param int $contextid Context of the question, 0 if unknown
+     * @param string $filearea
+     * @param int $itemid Row or column id
+     * @param qformat_xml $format
+     * @return string
+     */
+    private function export_editor_to_xml(
+        string $tag,
+        array $editor,
+        int $contextid,
+        string $filearea,
+        int $itemid,
+        qformat_xml $format
+    ): string {
+        $output = "        <{$tag} {$format->format($editor['format'])}>\n";
+        $output .= $format->writetext($editor['text'], 6);
+        if ($contextid) {
+            $fs = get_file_storage();
+            $output .= $format->write_files($fs->get_area_files($contextid, 'qtype_matrix', $filearea, $itemid));
+        }
+        $output .= "        </{$tag}>\n";
         return $output;
     }
 
@@ -590,8 +852,9 @@ class qtype_matrix extends question_type {
                     $correctreponse = ' (' . get_string('correctresponse', 'qtype_matrix') . ')';
                 }
 
+                $rowshorttext = self::to_editor_value($row->shorttext);
                 $choices[$columnid] = new question_possible_response(
-                    question_utils::to_plain_text($row->shorttext, $row->description['format']) .
+                    question_utils::to_plain_text($rowshorttext['text'], $rowshorttext['format']) .
                     ': ' . question_utils::to_plain_text($column->shorttext . $correctreponse, $column->description['format']), $partialcredit);
             }
 

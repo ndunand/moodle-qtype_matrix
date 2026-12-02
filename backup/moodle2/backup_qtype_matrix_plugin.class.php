@@ -17,6 +17,7 @@ defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/question/engine/bank.php');
+require_once($CFG->dirroot . '/question/type/matrix/questiontype.php');
 
 /**
  * Provides the information to backup matrix questions
@@ -75,7 +76,26 @@ class backup_qtype_matrix_plugin extends backup_qtype_plugin {
             ' {qtype_matrix_rows} r,' .
             ' {qtype_matrix} m WHERE m.id=:matrixid AND w.rowid=r.id AND w.colid=c.id AND c.matrixid=m.id AND r.matrixid=m.id';
         $matrixweight->set_source_sql($sql, ['matrixid' => backup::VAR_PARENTID]);
-        // Don't need to annotate ids nor files.
+        // Don't need to annotate ids nor files: the files are declared by get_qtype_fileareas().
         return $plugin;
+    }
+
+    /**
+     * Returns one array with filearea => mappingname elements for the qtype.
+     *
+     * Used both in backup and restore: the itemid of the files is the row/col id,
+     * remapped on restore with the mappings set by restore_qtype_matrix_plugin::process_dim()
+     * (restore_qtype_matrix_plugin::MAPPING_ROWS / MAPPING_COLS, kept as literals here so that
+     * the backup does not depend on the restore class).
+     *
+     * @return array
+     */
+    public static function get_qtype_fileareas(): array {
+        return [
+            qtype_matrix::FILEAREA_ROW_SHORTTEXT => 'qtype_matrix_rows',
+            qtype_matrix::FILEAREA_ROW_DESCRIPTION => 'qtype_matrix_rows',
+            qtype_matrix::FILEAREA_ROW_FEEDBACK => 'qtype_matrix_rows',
+            qtype_matrix::FILEAREA_COL_DESCRIPTION => 'qtype_matrix_cols',
+        ];
     }
 }

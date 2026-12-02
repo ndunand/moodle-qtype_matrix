@@ -21,6 +21,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
      * @throws dml_exception
      * @throws restore_step_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('process_matrix_data_provider')]
     public function test_process_matrix(
         string $grademethod,
         string $multiple,
@@ -74,7 +75,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         }
     }
 
-    public function process_matrix_data_provider() {
+    public static function process_matrix_data_provider() {
         return [
             'Good data, question was created' => ['kprime', '0', '0', '0', true],
             'Good data, question could be mapped' => ['kprime', '0', '0', '0', false],
@@ -95,6 +96,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
      * @return void
      * @throws dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('process_row_data_provider')]
     public function test_process_row(
         bool $questioncreated,
         ?int $createdmatrixid,
@@ -121,7 +123,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         );
     }
 
-    public function process_row_data_provider() {
+    public static function process_row_data_provider() {
         return [
             'Good data, question created, no autopass, v1' => [true, 234, false, false, true],
             'Good data, question created, no autopass, v2' => [true, 234, false, false, false],
@@ -143,6 +145,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
      * @return void
      * @throws dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('process_col_data_provider')]
     public function test_process_col(
         bool $questioncreated,
         ?int $createdmatrixid,
@@ -165,7 +168,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         );
     }
 
-    public function process_col_data_provider() {
+    public static function process_col_data_provider() {
         return [
             'Good data, question created' => [true, 234, false],
             'Good data, question mapped' => [false, null, false],
@@ -201,6 +204,12 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         $mockedrestore->method('is_question_created')->willReturn($questioncreated);
         $mockedrestore->method('get_new_parentid')->willReturn($createdmatrixid);
         $mockedrestore->method('created_as_first_version')->willReturn($firstversion);
+        $mappings = [];
+        $mockedrestore->method('set_mapping')->willReturnCallback(
+            function(string $itemname, $oldid, $newid) use (&$mappings): void {
+                $mappings[$itemname] = [$oldid, $newid];
+            }
+        );
         $dimtable = $isrow ? 'qtype_matrix_rows' : 'qtype_matrix_cols';
         $this->assertEquals(0, $DB->count_records($dimtable));
         if ($expectexception) {
@@ -225,6 +234,14 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
                 $expectedautopass = (int) ($firstversion ? 0 : $dimbackup['autopass']);
                 $this->assertEquals($expectedautopass, $createddim->autopass);
             }
+            // The legacy mapping (used to recode the attempts) and the mapping used
+            // to restore the files and decode the links must both be set.
+            $dim = $isrow ? 'row' : 'col';
+            $filemapping = $isrow ? restore_qtype_matrix_plugin::MAPPING_ROWS : restore_qtype_matrix_plugin::MAPPING_COLS;
+            $this->assertEquals([$dimbackup['id'], $createddim->id], $mappings[$dim]);
+            $this->assertEquals([$dimbackup['id'], $createddim->id], $mappings[$filemapping]);
+        } else {
+            $this->assertEmpty($mappings);
         }
     }
 
@@ -235,6 +252,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
      * @return void
      * @throws dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('process_weight_data_provider')]
     public function test_process_weight(
         bool $questioncreated,
         bool $produceexception
@@ -292,7 +310,7 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         }
     }
 
-    public function process_weight_data_provider() {
+    public static function process_weight_data_provider() {
         return [
             'question created, no exception' => [true, false],
             'question created, exception' => [true, true],
@@ -509,12 +527,14 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         $matrix['usedndui'] = '0';
         $matrix['rows']['row'][0] = [
             'id' => '123',
+            'shorttext' => '<p>backuprowshort123</p>',
             'description' => 'backuprowdesc',
             'feedback' => 'backuprowfeedback',
             'autopass' => '1'
         ];
         $matrix['rows']['row'][1] = [
             'id' => '124',
+            'shorttext' => '<p>backuprowshort124</p>',
             'description' => 'backuprowdesc124',
             'feedback' => 'backuprowfeedback124',
             'autopass' => '0'
@@ -542,6 +562,10 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         $rows[123] = (object) [
             'id' => 123,
             'matrixid' => 111,
+            'shorttext' => [
+                'text' => '<p>backuprowshort123</p>',
+                'format' => FORMAT_HTML
+            ],
             'description' => [
                 'text' => 'backuprowdesc',
                 'format' => FORMAT_HTML
@@ -555,6 +579,10 @@ class restore_qtype_matrix_plugin_test extends advanced_testcase {
         $rows[124] = (object) [
             'id' => 124,
             'matrixid' => 111,
+            'shorttext' => [
+                'text' => '<p>backuprowshort124</p>',
+                'format' => FORMAT_HTML
+            ],
             'description' => [
                 'text' => 'backuprowdesc124',
                 'format' => FORMAT_HTML

@@ -26,6 +26,13 @@
     th, td {
       border-width: 1px;
     }
+
+    // Row headers are <th scope="row"> (accessibility): browsers render <th> in bold by default
+    // and Bootstrap does not override it ($table-th-font-weight: null). Keep the row text as typed,
+    // so that the formatting entered in the editor (bold, italic...) stays meaningful.
+    th {
+      font-weight: normal;
+    }
   }
 
   td,
@@ -52,7 +59,7 @@
     display: none;
     position: fixed;
 
-    background-color: #EEEEEE;
+    background-color: #eee;
     border: 1px solid @border-color;
 
     font-weight: normal;
@@ -169,7 +176,7 @@
     padding: 2px;
     border: none;
 
-    color: #000000;
+    color: #000;
     font-weight: normal;
     cursor: pointer;
 
@@ -178,45 +185,23 @@
 
     &:active {
       background-color: @border-color;
-      color: #000000;
+      color: #000;
     }
   }
 
 
-  .popup {
+  // Modals holding the description / feedback editors (see matrix_form_builder::create_htmlpopup()).
+  // They live inside the table cells: reset what the cells would otherwise pass on.
+  .qtype_matrix_modal {
+    font-weight: normal;
+    text-align: left;
+    white-space: normal;
+  }
+
+  // ".input-group > *" forces display:table-cell; keep the modal hidden until Bootstrap shows it
+  // (Bootstrap then sets an inline display:block, which takes precedence).
+  .input-group > .qtype_matrix_modal {
     display: none;
-    position: absolute;
-    background-color: #FFFFFF;
-    min-width: 383px;
-    padding: 0;
-    margin-left: 0;
-    z-index: 1;
-
-    .title {
-      display: block;
-      text-align: left;
-      font-weight: bold;
-
-      padding-right: 8px;
-      padding-left: 8px;
-      padding-bottom: 8px;
-      padding-top: 6px;
-
-      margin-top: 0;
-      margin-bottom: 0;
-
-      border-color: #BBBBBB;
-      border-width: 1px;
-      border-style: solid;
-      border-bottom-style: none;
-    }
-
-    .pbutton.close {
-      float: right;
-      color: #000000;
-      min-width: 16px;
-      margin: 3px;
-    }
   }
 }
 
@@ -228,6 +213,6 @@
 
   &:active {
     background-color: @border-color;
-    color: #000000;
+    color: #000;
   }
 }

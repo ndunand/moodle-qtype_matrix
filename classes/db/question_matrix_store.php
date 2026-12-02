@@ -113,6 +113,10 @@ class question_matrix_store {
             return [];
         }
         foreach ($result as $row) {
+            $row->shorttext = [
+                'text' => $row->shorttext,
+                'format' => FORMAT_HTML
+            ];
             $row->description = [
                 'text' => $row->description,
                 'format' => FORMAT_HTML
@@ -133,18 +137,23 @@ class question_matrix_store {
      * @return int the new rowid
      * @throws dml_exception
      */
-    public function insert_matrix_row(object $row):int {
+    public function insert_matrix_row(object $row): int {
         global $DB;
 
-        $text = $row->shorttext ?? false;
-        if (empty($text)) {
+        if (is_array($row->shorttext ?? null)) {
+            $row->shorttext = $row->shorttext['text'] ?? '';
+        }
+
+        if (empty($row->shorttext)) {
             return 0;
         }
 
         $newid = $DB->insert_record(self::TABLE_QUESTION_MATRIX_ROWS, $row);
+
         if ($newid === false) {
             $newid = 0;
         }
+
         return $newid;
     }
 
@@ -236,4 +245,103 @@ class question_matrix_store {
         return $data;
     }
 
+    /**
+     * Update a matrix row.
+     *
+     * Used to store the final editor content after draft files
+     * have been moved to the permanent file area.
+     *
+     * @param object $row
+     * @return bool
+     * @throws dml_exception
+     */
+    public function update_matrix_row(object $row): bool {
+        global $DB;
+
+        if (empty($row->id)) {
+            return false;
+        }
+
+        return $DB->update_record(self::TABLE_QUESTION_MATRIX_ROWS, $row);
+    }
+
+    /**
+     * Update a matrix column.
+     *
+     * Used to store the final editor content after draft files
+     * have been moved to the permanent file area.
+     *
+     * @param object $col
+     * @return bool
+     * @throws dml_exception
+     */
+    public function update_matrix_col(object $col): bool {
+        global $DB;
+
+        if (empty($col->id)) {
+            return false;
+        }
+
+        return $DB->update_record(self::TABLE_QUESTION_MATRIX_COLS, $col);
+    }
+
+    // Files.
+
+    /**
+     * File areas of qtype_matrix whose row or column no longer exists.
+     *
+     * The itemid of the row file areas is a row id, the itemid of the column file area a column id.
+     * Such orphans can only come from questions deleted before qtype_matrix::delete_question()
+     * deleted the files, or from development versions of the plugin.
+     *
+     * @return array List of objects {contextid, filearea, itemid, nbfiles}
+     * @throws dml_exception
+     */
+    public function get_orphaned_file_areas(): array {
+        global $DB;
+
+        [$rowareasql, $rowareaparams] = $DB->get_in_or_equal(qtype_matrix::row_file_areas(), SQL_PARAMS_NAMED, 'rowarea');
+        [$colareasql, $colareaparams] = $DB->get_in_or_equal(qtype_matrix::col_file_areas(), SQL_PARAMS_NAMED, 'colarea');
+
+        $sql = "SELECT f.contextid, f.filearea, f.itemid,
+                       SUM(CASE WHEN f.filename <> '.' THEN 1 ELSE 0 END) AS nbfiles
+                  FROM {files} f
+             LEFT JOIN {" . self::TABLE_QUESTION_MATRIX_ROWS . "} r ON r.id = f.itemid
+             LEFT JOIN {" . self::TABLE_QUESTION_MATRIX_COLS . "} c ON c.id = f.itemid
+                 WHERE f.component = :component
+                   AND ((f.filearea $rowareasql AND r.id IS NULL)
+                        OR (f.filearea $colareasql AND c.id IS NULL))
+              GROUP BY f.contextid, f.filearea, f.itemid
+              ORDER BY f.contextid, f.filearea, f.itemid";
+        $params = ['component' => self::COMPONENT] + $rowareaparams + $colareaparams;
+
+        // The rows are not unique on their first column: use a recordset.
+        $areas = [];
+        $rs = $DB->get_recordset_sql($sql, $params);
+        foreach ($rs as $area) {
+            $areas[] = (object) [
+                'contextid' => (int) $area->contextid,
+                'filearea' => $area->filearea,
+                'itemid' => (int) $area->itemid,
+                'nbfiles' => (int) $area->nbfiles,
+            ];
+        }
+        $rs->close();
+        return $areas;
+    }
+
+    /**
+     * Delete the file areas of qtype_matrix whose row or column no longer exists.
+     *
+     * @return int Number of deleted file areas
+     * @throws dml_exception
+     */
+    public function delete_orphaned_file_areas(): int {
+        $fs = get_file_storage();
+        $areas = $this->get_orphaned_file_areas();
+        foreach ($areas as $area) {
+            $fs->delete_area_files($area->contextid, self::COMPONENT, $area->filearea, $area->itemid);
+        }
+        return count($areas);
+    }
 }
