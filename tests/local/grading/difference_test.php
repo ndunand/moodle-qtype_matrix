@@ -38,6 +38,7 @@ class difference_test extends advanced_testcase {
      * @throws \coding_exception
      * @throws \dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('grade_question_data_provider')]
     public function test_grade_question(
         string $questiontype,
         bool   $autopass,
@@ -82,7 +83,7 @@ class difference_test extends advanced_testcase {
         $this->assertEquals($autopassgrade, $difference->grade_question($question, [4,5,6,7], $response));
     }
 
-    public function grade_question_data_provider():array {
+    public static function grade_question_data_provider():array {
         // correct, incorrect, one row wrong, complete with variations, incomplete partially correct, incomplete wrong
         return [
             'No autopass, default question' => [
@@ -127,6 +128,7 @@ class difference_test extends advanced_testcase {
      * @throws \coding_exception
      * @throws \dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('grade_row_data_provider')]
     public function test_grade_row(
         string $questiontype,
         bool $autopass,
@@ -177,7 +179,7 @@ class difference_test extends advanced_testcase {
         }
     }
 
-    public function grade_row_data_provider() {
+    public static function grade_row_data_provider() {
         // correct, incorrect, one row wrong, complete with row variations, incomplete partially correct, incomplete wrong
         return [
             'No autopass, default question' => ['default', false, [

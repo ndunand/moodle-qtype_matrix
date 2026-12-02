@@ -37,6 +37,12 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
     public const ERROR_STEP_DATA_NOT_MIGRATABLE =
         'error_qtype_matrix_attempt_step_data_not_migratable';
 
+    /** Mapping used to restore the files of the rows (see backup_qtype_matrix_plugin::get_qtype_fileareas()). */
+    public const MAPPING_ROWS = 'qtype_matrix_rows';
+
+    /** Mapping used to restore the files of the cols (see backup_qtype_matrix_plugin::get_qtype_fileareas()). */
+    public const MAPPING_COLS = 'qtype_matrix_cols';
+
     private $attemptorders = [];
 
     /**
@@ -138,6 +144,8 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
 
         $dim = $isrow ? 'row' : 'col';
         $this->set_mapping($dim, $dimbackup->id, $newdimid);
+        // Dedicated mapping used to restore the files of the row/col (itemid = row/col id).
+        $this->set_mapping($isrow ? self::MAPPING_ROWS : self::MAPPING_COLS, $dimbackup->id, $newdimid);
     }
 
     public function created_as_first_version():bool {
@@ -334,6 +342,11 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
                     $description = $row['description'] ?? '';
 
                     $row['matrixid'] = $matrix['id'];
+                    // Same structure as question_matrix_store::get_matrix_rows_by_matrix_id().
+                    $row['shorttext'] = [
+                        'text' => $row['shorttext'] ?? '',
+                        'format' => FORMAT_HTML
+                    ];
                     $row['description'] = [
                         'text' => $description,
                         'format' => FORMAT_HTML

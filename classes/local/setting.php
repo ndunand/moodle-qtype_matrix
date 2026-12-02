@@ -49,10 +49,28 @@ class setting {
     }
 
     /**
+     * @return int
+     * @throws dml_exception
+     */
+    public static function max_rows(): int {
+        $value = self::get('maxrows');
+        return $value === false ? 40 : (int) $value;
+    }
+
+    /**
+     * @return int
+     * @throws dml_exception
+     */
+    public static function max_cols(): int {
+        $value = self::get('maxcols');
+        return $value === false ? 5 : (int) $value;
+    }
+
+    /**
      * Not sure how to type this -> should this be used outside to? did not found any class extern calls?
      *
      * @param string $name
-     * @return false|mixed|object|string
+     * @return false|mixed|object|string|int
      * @throws dml_exception
      */
     public static function get(string $name) {

@@ -84,6 +84,7 @@ class qtype_matrix_test extends advanced_testcase {
         $qcat = $this->qgenerator->create_question_category(['contextid' => $coursecontext->id]);
         $question = $this->qgenerator->create_question('matrix', 'default', ['category' => $qcat->id]);
         $this->assertTrue($DB->record_exists('question', ['id' => $question->id]));
+        $fileareas = qtype_matrix_test_helper::add_files_to_matrix_question($question->id, $qcat->contextid);
         $matrix = $this->qtype::retrieve_matrix($question->id);
         $this->assertTrue($DB->record_exists('qtype_matrix', ['id' => $matrix->id]));
         $this->assertTrue($DB->record_exists('qtype_matrix_rows', ['matrixid' => $matrix->id]));
@@ -98,6 +99,11 @@ class qtype_matrix_test extends advanced_testcase {
         // This calls delete_question()
         question_delete_question($question->id);
         $this->assertFalse($DB->record_exists('question', ['id' => $question->id]));
+        // The files of the rows and columns are deleted too.
+        foreach ($fileareas as [$filearea, $itemid]) {
+            $this->assertEquals([], qtype_matrix_test_helper::get_matrix_filenames($qcat->contextid, $filearea, $itemid));
+        }
+        $this->assertFalse($DB->record_exists('files', ['component' => 'qtype_matrix', 'contextid' => $qcat->contextid]));
         $this->assertFalse($DB->record_exists('qtype_matrix', ['id' => $matrix->id]));
         $this->assertFalse($DB->record_exists('qtype_matrix_rows', ['matrixid' => $matrix->id]));
         $this->assertFalse($DB->record_exists('qtype_matrix_cols', ['matrixid' => $matrix->id]));
@@ -107,6 +113,94 @@ class qtype_matrix_test extends advanced_testcase {
                     $this->assertFalse($DB->record_exists('qtype_matrix_weights', ['rowid' => $rowid, 'colid' => $colid]));
                 }
             }
+        }
+    }
+
+    /**
+     * Moving a question to a category of another context moves the files of its rows/cols.
+     */
+    public function test_move_files(): void {
+        $this->resetAfterTest();
+        $coregenerator = $this->getDataGenerator();
+        $course = $coregenerator->create_course();
+        $quiz1 = $coregenerator->create_module('quiz', ['course' => $course->id]);
+        $quiz2 = $coregenerator->create_module('quiz', ['course' => $course->id]);
+        $context1 = \context_module::instance($quiz1->cmid);
+        $context2 = \context_module::instance($quiz2->cmid);
+        $qcat1 = $this->qgenerator->create_question_category(['contextid' => $context1->id]);
+        $qcat2 = $this->qgenerator->create_question_category(['contextid' => $context2->id]);
+        $question = $this->qgenerator->create_question('matrix', 'default', ['category' => $qcat1->id]);
+        $fileareas = qtype_matrix_test_helper::add_files_to_matrix_question($question->id, $context1->id);
+
+        question_move_questions_to_category([$question->id], $qcat2->id);
+
+        foreach ($fileareas as [$filearea, $itemid]) {
+            $this->assertEquals([], qtype_matrix_test_helper::get_matrix_filenames($context1->id, $filearea, $itemid));
+            $this->assertEquals(
+                ["{$filearea}_{$itemid}.txt"],
+                qtype_matrix_test_helper::get_matrix_filenames($context2->id, $filearea, $itemid)
+            );
+        }
+    }
+
+    /**
+     * Saving the edit form moves the draft files to the file areas of the new rows/cols
+     * and replaces the draftfile.php URLs with @@PLUGINFILE@@.
+     */
+    public function test_save_question_options_with_files(): void {
+        global $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $coregenerator = $this->getDataGenerator();
+        $course = $coregenerator->create_course();
+        $coursecontext = context_course::instance($course->id);
+        $qcat = $this->qgenerator->create_question_category(['contextid' => $coursecontext->id]);
+        $usercontext = \context_user::instance($USER->id);
+
+        // Put one file in the draft area of the editors of the first row and of the first column.
+        $fromform = test_question_maker::get_question_form_data('matrix', 'default');
+        $fields = ['rows_shorttext', 'rows_description', 'rows_feedback', 'cols_description'];
+        $overrides = ['category' => $qcat->id];
+        foreach ($fields as $field) {
+            $draftitemid = file_get_unused_draft_itemid();
+            $filename = $field . '.png';
+            get_file_storage()->create_file_from_string([
+                'contextid' => $usercontext->id,
+                'component' => 'user',
+                'filearea' => 'draft',
+                'itemid' => $draftitemid,
+                'filepath' => '/',
+                'filename' => $filename,
+            ], 'Content of ' . $filename);
+            $draftfileurl = "{$CFG->wwwroot}/draftfile.php/{$usercontext->id}/user/draft/{$draftitemid}/{$filename}";
+            $editors = $fromform->{$field};
+            $editors[0]['text'] .= '<img src="' . $draftfileurl . '" alt="">';
+            $editors[0]['itemid'] = $draftitemid;
+            $overrides[$field] = $editors;
+        }
+
+        $question = $this->qgenerator->create_question('matrix', 'default', $overrides);
+
+        $matrix = $this->qtype::retrieve_matrix($question->id);
+        $rows = array_values($matrix->rows);
+        $cols = array_values($matrix->cols);
+        $expected = [
+            'rows_shorttext' => [qtype_matrix::FILEAREA_ROW_SHORTTEXT, $rows[0]->id, $rows[0]->shorttext['text']],
+            'rows_description' => [qtype_matrix::FILEAREA_ROW_DESCRIPTION, $rows[0]->id, $rows[0]->description['text']],
+            'rows_feedback' => [qtype_matrix::FILEAREA_ROW_FEEDBACK, $rows[0]->id, $rows[0]->feedback['text']],
+            'cols_description' => [qtype_matrix::FILEAREA_COL_DESCRIPTION, $cols[0]->id, $cols[0]->description['text']],
+        ];
+        foreach ($expected as $field => [$filearea, $itemid, $text]) {
+            $this->assertStringContainsString('@@PLUGINFILE@@/' . $field . '.png', $text);
+            $this->assertStringNotContainsString('draftfile.php', $text);
+            $this->assertEquals(
+                [$field . '.png'],
+                qtype_matrix_test_helper::get_matrix_filenames($qcat->contextid, $filearea, $itemid)
+            );
+        }
+        // The other rows have no file.
+        foreach (qtype_matrix::row_file_areas() as $filearea) {
+            $this->assertEquals([], qtype_matrix_test_helper::get_matrix_filenames($qcat->contextid, $filearea, $rows[1]->id));
         }
     }
 
@@ -131,7 +225,8 @@ class qtype_matrix_test extends advanced_testcase {
             $questiondatarow = $questiondata->options->rows[$matrixrow->id];
             $this->assertEquals($matrixrow->id, $questiondatarow->id);
             $this->assertEquals($matrixrow->matrixid, $questiondatarow->matrixid);
-            $this->assertEquals($matrixrow->shorttext, $questiondatarow->shorttext);
+            $this->assertEquals($matrixrow->shorttext, $questiondatarow->shorttext['text']);
+            $this->assertEquals(FORMAT_HTML, $questiondatarow->shorttext['format']);
             $this->assertEquals($matrixrow->description, $questiondatarow->description['text']);
             $this->assertEquals(FORMAT_HTML, $questiondatarow->description['format']);
             $this->assertEquals($matrixrow->feedback, $questiondatarow->feedback['text']);
@@ -186,7 +281,8 @@ class qtype_matrix_test extends advanced_testcase {
             $retrievedmatrixrow = $matrix->rows[$matrixrow->id];
             $this->assertEquals($matrixrow->id, $retrievedmatrixrow->id);
             $this->assertEquals($matrixrow->matrixid, $retrievedmatrixrow->matrixid);
-            $this->assertEquals($matrixrow->shorttext, $retrievedmatrixrow->shorttext);
+            $this->assertEquals($matrixrow->shorttext, $retrievedmatrixrow->shorttext['text']);
+            $this->assertEquals(FORMAT_HTML, $retrievedmatrixrow->shorttext['format']);
             $this->assertEquals($matrixrow->description, $retrievedmatrixrow->description['text']);
             $this->assertEquals(FORMAT_HTML, $retrievedmatrixrow->description['format']);
             $this->assertEquals($matrixrow->feedback, $retrievedmatrixrow->feedback['text']);
@@ -224,6 +320,7 @@ class qtype_matrix_test extends advanced_testcase {
      * @throws \dml_exception
      * @throws \dml_transaction_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('save_question_options_data_provider')]
     public function test_save_question_options(
         string $type,
         bool $triggerautopass,
@@ -237,6 +334,8 @@ class qtype_matrix_test extends advanced_testcase {
         $fromform = test_question_maker::get_question_form_data('matrix', $type);
         $this->assertEquals($expectedmultiple, $fromform->multiple);
         $fromform->id = 1;
+        // Normally set by question_type::save_question() (or by the import).
+        $fromform->context = \context_system::instance();
         $this->assertFalse($DB->record_exists('qtype_matrix', ['questionid' => $fromform->id]));
         $this->assertEquals(0, $DB->count_records('qtype_matrix_rows'));
         $this->assertEquals(0, $DB->count_records('qtype_matrix_cols'));
@@ -267,7 +366,7 @@ class qtype_matrix_test extends advanced_testcase {
         $this->assertEquals(4, count($matrixrows));
         $rowindex = 0;
         foreach ($matrixrows as $matrixrow) {
-            $this->assertEquals($fromform->rows_shorttext[$rowindex], $matrixrow->shorttext);
+            $this->assertEquals($fromform->rows_shorttext[$rowindex]['text'], $matrixrow->shorttext);
             $this->assertEquals($fromform->rows_description[$rowindex]['text'], $matrixrow->description);
             $this->assertEquals($fromform->rows_feedback[$rowindex]['text'], $matrixrow->feedback);
             $expectedautopassvalue = $triggerautopass ? $fromform->rows_autopass[$rowindex] : false;
@@ -324,7 +423,7 @@ class qtype_matrix_test extends advanced_testcase {
      *
      * @return array Array of data for testing saving question options
      */
-    public function save_question_options_data_provider():array {
+    public static function save_question_options_data_provider():array {
         return [
             'First version, default question' => ['default', false, false, 4],
             'Later version, default question' => ['default', true, false, 4],
@@ -342,11 +441,13 @@ class qtype_matrix_test extends advanced_testcase {
      * @param array $expectedmatrixvalues Filled matrix cells we expect
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('to_weight_matrix_data_provider')]
     public function test_to_weight_matrix(bool $multiple, array $fromform, array $expectedmatrixvalues): void {
+        // to_weight_matrix() always returns a max_rows() x max_cols() matrix.
         $emptymatrix = array_fill(
             0,
-            20,
-            array_fill(0, 20, 0)
+            setting::max_rows(),
+            array_fill(0, setting::max_cols(), 0)
         );
         $expectedmatrix = array_replace_recursive($emptymatrix, $expectedmatrixvalues);
         $weightmatrix = $this->qtype->to_weight_matrix((object) $fromform, $multiple);
@@ -435,13 +536,12 @@ class qtype_matrix_test extends advanced_testcase {
         ];
     }
     /**
-     * @covers ::get_expected_data
      * @return void
      */
 
     public function test_import_from_xml_default_value_question():void {
         $xmlcontent = implode('', file(__DIR__ . '/fixtures/default_question_to_import.xml'));
-        $xml = xmlize($xmlcontent, 0, 'UTF-8', true);
+        $xml = qtype_matrix_test_helper::parse_xml($xmlcontent);
         $qformat = new qformat_xml();
         $fromform = new \stdClass();
         $fromform = $this->qtype->import_from_xml($xml['question'], $fromform, $qformat);
@@ -451,7 +551,9 @@ class qtype_matrix_test extends advanced_testcase {
         $this->assertEquals(false, $fromform->usedndui);
         $this->assertEquals(true, $fromform->shuffleanswers);
         for ($rowindex = 0; $rowindex < 4; $rowindex++) {
-            $this->assertEquals('row'.$rowindex.'shorttext', $fromform->rows_shorttext[$rowindex]);
+            // Legacy format: plain text <shorttext>.
+            $this->assertEquals('row'.$rowindex.'shorttext', $fromform->rows_shorttext[$rowindex]['text']);
+            $this->assertEquals(FORMAT_HTML, $fromform->rows_shorttext[$rowindex]['format']);
             $this->assertEquals('<p>row'.$rowindex.'description</p>', $fromform->rows_description[$rowindex]['text']);
             $this->assertEquals(FORMAT_HTML, $fromform->rows_description[$rowindex]['format']);
             $this->assertEquals('<p>row'.$rowindex.'feedback</p>', $fromform->rows_feedback[$rowindex]['text']);
@@ -482,7 +584,7 @@ class qtype_matrix_test extends advanced_testcase {
 
     public function test_import_from_xml_nondefault_value_question():void {
         $xmlcontent = implode('', file(__DIR__ . '/fixtures/nondefault_question_to_import.xml'));
-        $xml = xmlize($xmlcontent, 0, 'UTF-8', true);
+        $xml = qtype_matrix_test_helper::parse_xml($xmlcontent);
         $qformat = new qformat_xml();
         $fromform = new \stdClass();
         $fromform = $this->qtype->import_from_xml($xml['question'], $fromform, $qformat);
@@ -492,7 +594,9 @@ class qtype_matrix_test extends advanced_testcase {
         $this->assertEquals(true, $fromform->usedndui);
         $this->assertEquals(false, $fromform->shuffleanswers);
         for ($rowindex = 0; $rowindex < 4; $rowindex++) {
-            $this->assertEquals('row'.$rowindex.'shorttext', $fromform->rows_shorttext[$rowindex]);
+            // Legacy format: plain text <shorttext>.
+            $this->assertEquals('row'.$rowindex.'shorttext', $fromform->rows_shorttext[$rowindex]['text']);
+            $this->assertEquals(FORMAT_HTML, $fromform->rows_shorttext[$rowindex]['format']);
             if (in_array($rowindex, [0, 2])) {
                 $this->assertEquals('<p>row'.$rowindex.'description</p>', $fromform->rows_description[$rowindex]['text']);
             } else {
@@ -535,7 +639,7 @@ class qtype_matrix_test extends advanced_testcase {
 
     public function test_import_from_xml_missing_options_question():void {
         $xmlcontent = implode('', file(__DIR__ . '/fixtures/missing_options_question_to_import.xml'));
-        $xml = xmlize($xmlcontent, 0, 'UTF-8', true);
+        $xml = qtype_matrix_test_helper::parse_xml($xmlcontent);
         $qformat = new qformat_xml();
         $fromform = new \stdClass();
         $fromform = $this->qtype->import_from_xml($xml['question'], $fromform, $qformat);
@@ -547,7 +651,7 @@ class qtype_matrix_test extends advanced_testcase {
 
     public function test_import_from_xml_autopass_question():void {
         $xmlcontent = implode('', file(__DIR__ . '/fixtures/autopass_question_to_import.xml'));
-        $xml = xmlize($xmlcontent, 0, 'UTF-8', true);
+        $xml = qtype_matrix_test_helper::parse_xml($xmlcontent);
         $qformat = new qformat_xml();
         $fromform = new \stdClass();
         $fromform = $this->qtype->import_from_xml($xml['question'], $fromform, $qformat);
@@ -574,6 +678,55 @@ class qtype_matrix_test extends advanced_testcase {
         $this->assertEquals($expectedxml, $xml);
 
         // FIXME: This is better testable when we don't export the IDs in comments anymore
+    }
+
+    /**
+     * The files of the rows/cols are exported in the XML and imported again as draft files.
+     */
+    public function test_export_import_with_files(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $coregenerator = $this->getDataGenerator();
+        $course = $coregenerator->create_course();
+        $coursecontext = context_course::instance($course->id);
+        $qcat = $this->qgenerator->create_question_category(['contextid' => $coursecontext->id]);
+        $question = $this->qgenerator->create_question('matrix', 'default', ['category' => $qcat->id]);
+        $fileareas = qtype_matrix_test_helper::add_files_to_matrix_question($question->id, $qcat->contextid);
+        $questiondata = question_bank::load_question_data($question->id);
+
+        $exporter = new qformat_xml();
+        $xml = $exporter->writequestion($questiondata);
+        foreach ($fileareas as [$filearea, $itemid]) {
+            $this->assertStringContainsString('<file name="' . "{$filearea}_{$itemid}.txt" . '" path="/" encoding="base64">', $xml);
+        }
+
+        $data = qtype_matrix_test_helper::parse_xml($xml);
+        $fromform = $this->qtype->import_from_xml($data['question'], new stdClass(), new qformat_xml());
+
+        $usercontext = \context_user::instance($USER->id);
+        $fs = get_file_storage();
+        $fields = [
+            qtype_matrix::FILEAREA_ROW_SHORTTEXT => 'rows_shorttext',
+            qtype_matrix::FILEAREA_ROW_DESCRIPTION => 'rows_description',
+            qtype_matrix::FILEAREA_ROW_FEEDBACK => 'rows_feedback',
+            qtype_matrix::FILEAREA_COL_DESCRIPTION => 'cols_description',
+        ];
+        // Row ids and column ids come from two tables: keep two separate id => index maps.
+        $rowindexes = array_flip(array_keys($questiondata->options->rows));
+        $colindexes = array_flip(array_keys($questiondata->options->cols));
+        foreach ($fileareas as [$filearea, $itemid]) {
+            $isrowarea = in_array($filearea, qtype_matrix::row_file_areas());
+            $index = $isrowarea ? $rowindexes[$itemid] : $colindexes[$itemid];
+            $editor = $fromform->{$fields[$filearea]}[$index];
+            $this->assertNotEmpty($editor['itemid']);
+            $draftfiles = $fs->get_area_files($usercontext->id, 'user', 'draft', $editor['itemid'], 'filename', false);
+            $this->assertCount(1, $draftfiles);
+            $this->assertEquals("{$filearea}_{$itemid}.txt", reset($draftfiles)->get_filename());
+        }
+        foreach (array_values($questiondata->options->rows) as $rowindex => $row) {
+            $this->assertEquals($row->shorttext['text'], $fromform->rows_shorttext[$rowindex]['text']);
+        }
     }
 
     public function test_name(): void {

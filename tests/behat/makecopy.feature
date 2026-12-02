@@ -33,10 +33,10 @@ Feature: Test duplicating a matrix question via makecopy in qbank_editquestion
       | Question text | Default K-Prime question                          |
       | ID number     | 123                                               |
       | id_shuffleanswers | 1                                             |
-      | rows_shorttext[0] | one                                           |
-      | rows_shorttext[1] | two                                           |
-      | rows_shorttext[2] | three                                         |
-      | rows_shorttext[3] | four                                          |
+      | id_rows_shorttext_0 | one                                           |
+      | id_rows_shorttext_1 | two                                           |
+      | id_rows_shorttext_2 | three                                         |
+      | id_rows_shorttext_3 | four                                          |
       | cols_shorttext[0] | col1                                          |
       | cols_shorttext[1] | col2                                          |
     And I press "id_submitbutton"
@@ -57,10 +57,10 @@ Feature: Test duplicating a matrix question via makecopy in qbank_editquestion
       | Question text | Another K-Prime question                          |
       | ID number     | 123-Nr2                                           |
       | id_shuffleanswers | 0                                             |
-      | rows_shorttext[0] | five                                          |
-      | rows_shorttext[1] | six                                           |
-      | rows_shorttext[2] | seven                                         |
-      | rows_shorttext[3] | eight                                         |
+      | id_rows_shorttext_0 | five                                          |
+      | id_rows_shorttext_1 | six                                           |
+      | id_rows_shorttext_2 | seven                                         |
+      | id_rows_shorttext_3 | eight                                         |
       | cols_shorttext[0] | col3                                          |
       | cols_shorttext[1] | col4                                          |
     And I press "id_submitbutton"
@@ -71,10 +71,10 @@ Feature: Test duplicating a matrix question via makecopy in qbank_editquestion
     And the field "Question text" matches value "Default K-Prime question"
     And the field "ID number" matches value "123"
     And the field "id_shuffleanswers" matches value "1"
-    And the field "rows_shorttext[0]" matches value "one"
-    And the field "rows_shorttext[1]" matches value "two"
-    And the field "rows_shorttext[2]" matches value "three"
-    And the field "rows_shorttext[3]" matches value "four"
+    And the field "id_rows_shorttext_0" matches value "one"
+    And the field "id_rows_shorttext_1" matches value "two"
+    And the field "id_rows_shorttext_2" matches value "three"
+    And the field "id_rows_shorttext_3" matches value "four"
     And the field "rows_autopass[0]" matches value "1"
     And the field "rows_autopass[2]" matches value "1"
     And the field "cols_shorttext[0]" matches value "col1"

@@ -39,6 +39,7 @@ class formulation_and_controls_test extends advanced_testcase {
      * @throws \coding_exception
      * @throws \dml_exception
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('export_for_template_data_provider')]
     public function test_export_for_template(
         bool $allowautopass,
         bool $questionhasautopass
@@ -163,7 +164,7 @@ class formulation_and_controls_test extends advanced_testcase {
         }
     }
 
-    public function export_for_template_data_provider() {
+    public static function export_for_template_data_provider() {
         return [
             'No autopass, question without autopass' => [false, false],
             'No autopass, question with autopass' => [false, true],

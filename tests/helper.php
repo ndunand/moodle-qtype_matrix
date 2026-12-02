@@ -223,6 +223,100 @@ class qtype_matrix_test_helper extends question_test_helper {
         return self::build_answer_with_matrix($answermatrix);
     }
 
+    /**
+     * Create a file in one of the qtype_matrix file areas.
+     *
+     * @param int $contextid
+     * @param string $filearea One of the qtype_matrix::FILEAREA_* constants
+     * @param int $itemid Row or column id
+     * @param string $filename
+     * @return stored_file
+     */
+    public static function add_matrix_file(int $contextid, string $filearea, int $itemid, string $filename): stored_file {
+        return get_file_storage()->create_file_from_string([
+            'contextid' => $contextid,
+            'component' => 'qtype_matrix',
+            'filearea' => $filearea,
+            'itemid' => $itemid,
+            'filepath' => '/',
+            'filename' => $filename,
+        ], 'Content of ' . $filename);
+    }
+
+    /**
+     * Add one file in every file area of every row/column of a saved matrix question.
+     *
+     * The files are named <filearea>_<itemid>.txt.
+     *
+     * @param int $questionid
+     * @param int $contextid Context of the question category
+     * @return array List of [filearea, itemid] pairs which received a file
+     */
+    public static function add_files_to_matrix_question(int $questionid, int $contextid): array {
+        $matrix = qtype_matrix::retrieve_matrix($questionid);
+        $areas = [];
+        foreach (array_keys($matrix->rows) as $rowid) {
+            foreach (qtype_matrix::row_file_areas() as $filearea) {
+                $areas[] = [$filearea, (int) $rowid];
+            }
+        }
+        foreach (array_keys($matrix->cols) as $colid) {
+            foreach (qtype_matrix::col_file_areas() as $filearea) {
+                $areas[] = [$filearea, (int) $colid];
+            }
+        }
+        foreach ($areas as [$filearea, $itemid]) {
+            self::add_matrix_file($contextid, $filearea, $itemid, "{$filearea}_{$itemid}.txt");
+        }
+        return $areas;
+    }
+
+    /**
+     * Names of the files (directories excluded) of a qtype_matrix file area.
+     *
+     * @param int $contextid
+     * @param string $filearea
+     * @param int $itemid
+     * @return string[]
+     */
+    public static function get_matrix_filenames(int $contextid, string $filearea, int $itemid): array {
+        $files = get_file_storage()->get_area_files($contextid, 'qtype_matrix', $filearea, $itemid, 'filename', false);
+        return array_values(array_map(static fn(stored_file $file): string => $file->get_filename(), $files));
+    }
+
+    /**
+     * Parse an XML string like xmlize(), without the deprecation of xmlize() since Moodle 5.1.
+     *
+     * @param string $xml
+     * @return array
+     */
+    public static function parse_xml(string $xml): array {
+        global $CFG;
+        if (class_exists(\core\xml_parser::class)) {
+            return (new \core\xml_parser())->parse($xml, 0, 'UTF-8', true);
+        }
+        // Moodle < 5.1.
+        require_once($CFG->libdir . '/xmlize.php');
+        return xmlize($xml, 0, 'UTF-8', true);
+    }
+
+    /**
+     * Duplicate a course module like duplicate_module(), without the deprecation of duplicate_module() since Moodle 5.2.
+     *
+     * @param stdClass $course
+     * @param int $cmid
+     * @return cm_info The new course module
+     */
+    public static function duplicate_cm(stdClass $course, int $cmid): cm_info {
+        global $CFG;
+        if (method_exists(\core_courseformat\local\cmactions::class, 'duplicate')) {
+            return \core_courseformat\formatactions::cm($course->id)->duplicate($cmid);
+        }
+        // Moodle < 5.2.
+        require_once($CFG->dirroot . '/course/lib.php');
+        return duplicate_module($course, get_fast_modinfo($course)->get_cm($cmid));
+    }
+
     public function get_test_questions():array {
         return ['default', 'nondefault', 'multipletwocorrect'];
     }
@@ -490,7 +584,15 @@ class qtype_matrix_test_helper extends question_test_helper {
     public function generate_matrix_row_or_column(int $id, bool $row):stdClass {
         $roworcolumn = (object) [];
         $roworcolumn->id = $id;
-        $roworcolumn->shorttext = ($row ? "Row " : "Column ").$id;
+        if ($row) {
+            // The rows shorttext is an editor (same structure as question_matrix_store returns).
+            $roworcolumn->shorttext = [
+                'text' => 'Row ' . $id,
+                'format' => FORMAT_HTML
+            ];
+        } else {
+            $roworcolumn->shorttext = 'Column ' . $id;
+        }
         $roworcolumn->description = [
             'text' => 'Description '.$id,
             'format' => FORMAT_HTML

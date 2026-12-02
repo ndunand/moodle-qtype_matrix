@@ -503,14 +503,27 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
     public function summarise_response(array $response): string {
         $result = [];
         $colids = array_keys($this->cols);
+
         foreach ($this->order as $rowindex => $rowid) {
             $row = $this->rows[$rowid];
+
             foreach ($colids as $colindex => $colid) {
                 if ($this->response($response, $rowindex, $colindex)) {
-                    $result[] = $row->shorttext.': '.$this->cols[$colid]->shorttext;
+                    $rowtext = question_utils::to_plain_text(
+                        $row->shorttext['text'],
+                        $row->shorttext['format']
+                    );
+
+                    $coltext = question_utils::to_plain_text(
+                        $this->cols[$colid]->shorttext,
+                        FORMAT_HTML
+                    );
+
+                    $result[] = $rowtext . ': ' . $coltext;
                 }
             }
         }
+
         return implode('; ', $result);
     }
 
@@ -645,5 +658,44 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
             }
         }
         return $selectedcolumns;
+    }
+
+    /**
+     * Checks whether the user is allowed to be served a particular file.
+     *
+     * @param question_attempt $qa The question attempt.
+     * @param question_display_options $options The options that control display of the question.
+     * @param string $component The name of the component we are serving files for.
+     * @param string $filearea The name of the file area.
+     * @param array $args The remaining bits of the file path.
+     * @param bool $forcedownload Whether the user must be forced to download the file.
+     * @return bool true if the user can access this file.
+     */
+    public function check_file_access($qa, $options, $component, $filearea, $args, $forcedownload) {
+        if ($component == 'qtype_matrix') {
+            // The itemid is the id of the row or column.
+            $itemid = (int) reset($args);
+            switch ($filearea) {
+                case qtype_matrix::FILEAREA_ROW_SHORTTEXT:
+                case qtype_matrix::FILEAREA_ROW_DESCRIPTION:
+                    return isset($this->rows[$itemid]);
+                case qtype_matrix::FILEAREA_ROW_FEEDBACK:
+                    // Same condition as the display of the row feedback (formulation_and_controls).
+                    return $options->correctness && isset($this->rows[$itemid]);
+                case qtype_matrix::FILEAREA_COL_DESCRIPTION:
+                    return isset($this->cols[$itemid]);
+                default:
+                    return false;
+            }
+        }
+
+        return parent::check_file_access(
+            $qa,
+            $options,
+            $component,
+            $filearea,
+            $args,
+            $forcedownload
+        );
     }
 }

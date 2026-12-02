@@ -18,6 +18,7 @@ namespace qtype_matrix\local;
 
 use coding_exception;
 use HTML_QuickForm_element;
+use html_writer;
 use MoodleQuickForm;
 use qtype_matrix\local\grading\difference;
 
@@ -51,30 +52,71 @@ class matrix_form_builder {
     }
 
     /**
-     * @param string $name
-     * @param string $label
+     * Create a "..." button opening a Bootstrap modal that contains an HTML editor.
+     *
+     * The modal markup stays inside the form (Bootstrap does not move it to <body>),
+     * so the editor is submitted with the form and TinyMCE is never re-attached.
+     *
+     * @param string $name Name of the editor element (e.g. rows_description[0])
+     * @param array $editoroptions Editor options
+     * @param string $label Title of the modal
      * @return array
      * @throws coding_exception
      */
-    public function create_htmlpopup(string $name, string $label = ''): array {
-        static $popcount = 0;
-        $popcount++;
-        $id = "htmlpopup$popcount";
+    public function create_htmlpopup(string $name, array $editoroptions, string $label = ''): array {
+        $id = 'qtype_matrix_modal_' . preg_replace('/[^a-z0-9_]/i', '_', $name);
+        $titleid = $id . '_title';
+        $close = get_string('closebuttontitle');
+
         $result = [];
+        $result[] = $this->create_static(html_writer::tag('button', '...', [
+            'type' => 'button',
+            'class' => 'btn btn-link pbutton input-group-addon',
+            'title' => $label,
+            'aria-label' => $label,
+            'data-bs-toggle' => 'modal',
+            'data-bs-target' => '#' . $id,
+        ]));
+        // The focus trap is disabled (data-bs-focus="false"): TinyMCE dialogs and Moodle's
+        // media/link modals are rendered outside this modal and would otherwise lose the focus.
         $result[] = $this->create_static(
-            '<a class="pbutton input-group-addon" href="#" onclick="mtrx_popup(\'' . $id . '\');return false;" >...</a>'
+            html_writer::start_div('modal fade qtype_matrix_modal', [
+                'id' => $id,
+                'tabindex' => '-1',
+                'role' => 'dialog',
+                'aria-labelledby' => $titleid,
+                'aria-hidden' => 'true',
+                'data-bs-focus' => 'false',
+            ]) .
+            html_writer::start_div('modal-dialog modal-lg modal-dialog-centered') .
+            html_writer::start_div('modal-content') .
+            html_writer::div(
+                html_writer::tag('h5', $label, ['class' => 'modal-title', 'id' => $titleid]) .
+                html_writer::tag('button', '', [
+                    'type' => 'button',
+                    'class' => 'btn-close',
+                    'data-bs-dismiss' => 'modal',
+                    'aria-label' => $close,
+                ]),
+                'modal-header'
+            ) .
+            html_writer::start_div('modal-body')
         );
-        $result[] = $this->create_static('<div id="' . $id . '" class="popup">');
-        $result[] = $this->create_static('<div>');
+        $result[] = $this->create_htmleditor($name, $editoroptions);
         $result[] = $this->create_static(
-            '<a class="pbutton close" href="#" onclick="mtrx_popup(\'' . $id . '\');return false;" >&nbsp;&nbsp;&nbsp;</a>'
+            html_writer::end_div() . // Modal-body.
+            html_writer::div(
+                html_writer::tag('button', $close, [
+                    'type' => 'button',
+                    'class' => 'btn btn-primary',
+                    'data-bs-dismiss' => 'modal',
+                ]),
+                'modal-footer'
+            ) .
+            html_writer::end_div() . // Modal-content.
+            html_writer::end_div() . // Modal-dialog.
+            html_writer::end_div()   // Modal.
         );
-        $result[] = $this->create_static('<span class="title">');
-        $result[] = $this->create_static($label);
-        $result[] = $this->create_static('</span>');
-        $result[] = $this->create_htmleditor($name);
-        $result[] = $this->create_static('</div>');
-        $result[] = $this->create_static('</div>');
         return $result;
     }
 
@@ -94,13 +136,20 @@ class matrix_form_builder {
      * @return object
      * @throws coding_exception
      */
-    public function create_htmleditor(string $name, string $label = ''): object {
+    public function create_htmleditor(string $name, array $editoroptions, string $label = ''): object {
         if ($label === '') {
             $shortname = explode('[', $name);
             $shortname = reset($shortname);
             $label = lang::get($shortname);
         }
-        return $this->_form->createElement('editor', $name, $label);
+
+        return $this->_form->createElement(
+            'editor',
+            $name,
+            $label,
+            ['rows' => 10],
+            $editoroptions
+        );
     }
 
     /**
@@ -154,20 +203,6 @@ class matrix_form_builder {
             $label = lang::get($shortname);
         }
         return $this->_form->createElement('submit', $name, $label, $attributes);
-    }
-
-    public function add_javascript(string $js): object {
-        $element = $this->create_javascript($js);
-        $this->_form->addElement($element);
-        return $element;
-    }
-
-    public function create_javascript(string $js): object {
-        $html = '<script type="text/javascript">';
-        $html .= $js;
-        $html .= '</script>';
-        $name = $this->create_name();
-        return $this->_form->createElement('static', $name, null, $html);
     }
 
     /**

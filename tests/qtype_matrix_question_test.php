@@ -26,6 +26,8 @@ use qtype_matrix\local\setting;
 use qtype_matrix_question;
 use question_attempt_step;
 use question_classified_response;
+use question_display_options;
+use qtype_matrix;
 use question_state;
 use qtype_matrix_test_helper;
 
@@ -39,10 +41,10 @@ require_once $CFG->dirroot . '/question/type/matrix/question.php';
 require_once $CFG->dirroot . '/question/type/matrix/tests/helper.php';
 
 /**
- * @covers \qtype_matrix_question
  * Unit tests for the matrix question definition class.
  *
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\qtype_matrix_question::class)]
 class qtype_matrix_question_test extends advanced_testcase {
 
     public function test_response():void {
@@ -290,6 +292,7 @@ class qtype_matrix_question_test extends advanced_testcase {
      * @dataProvider validate_can_regrade_data_provider
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('validate_can_regrade_data_provider')]
     public function test_validate_can_regrade_with_other_version(
         qtype_matrix_question $somequestion,
         qtype_matrix_question $otherquestion,
@@ -306,7 +309,7 @@ class qtype_matrix_question_test extends advanced_testcase {
         );
     }
 
-    public function validate_can_regrade_data_provider() {
+    public static function validate_can_regrade_data_provider() {
         $helper = new qtype_matrix_test_helper();
 
         $question = qtype_matrix_test_helper::make_question('default');
@@ -386,6 +389,7 @@ class qtype_matrix_question_test extends advanced_testcase {
      * @param question_state $expectedstateforautopassonlycorrectanswer
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('grade_response_data_provider')]
     public function test_grade_response(
         string $questiontype,
         string $grademethod,
@@ -479,7 +483,6 @@ class qtype_matrix_question_test extends advanced_testcase {
         ];
     }
     /**
-     * @covers ::get_expected_data
      * @return void
      */
     public function test_is_complete_response(): void {
@@ -561,7 +564,6 @@ class qtype_matrix_question_test extends advanced_testcase {
     }
 
     /**
-     * @covers ::get_expected_data
      * @return void
      */
     public function test_summarise_response(): void {
@@ -598,17 +600,18 @@ class qtype_matrix_question_test extends advanced_testcase {
             $shouldcolids = array_unique($shouldcolids);
             foreach ($shouldcolids as $shouldcolid) {
                 $this->assertStringContainsString(
-                    $row->shorttext . ': ' . $question->cols[$shouldcolid]->shorttext, $summary
+                    $row->shorttext['text'] . ': ' . $question->cols[$shouldcolid]->shorttext, $summary
                 );
             }
             $notcolids = array_diff($colids, $shouldcolids);
             foreach ($notcolids as $notcolid) {
-                $this->assertStringNotContainsString($row->shorttext.': '.$question->cols[$notcolid]->shorttext, $summary);
+                $this->assertStringNotContainsString(
+                    $row->shorttext['text'] . ': ' . $question->cols[$notcolid]->shorttext, $summary
+                );
             }
         }
     }
     /**
-     * @covers ::get_expected_data
      * @return void
      */
     public function test_is_same_response(): void {
@@ -657,7 +660,6 @@ class qtype_matrix_question_test extends advanced_testcase {
     }
 
     /**
-     * @covers ::get_expected_data
      * @return void
      */
     public function test_get_correct_response():void {
@@ -822,4 +824,35 @@ class qtype_matrix_question_test extends advanced_testcase {
         return $question->get_order($mockedAttempt);
     }
 
+    /**
+     * @return void
+     */
+    public function test_check_file_access(): void {
+        $question = qtype_matrix_test_helper::make_question('default');
+        $rowid = array_key_first($question->rows);
+        $colid = array_key_first($question->cols);
+        $unknownid = max(array_merge(array_keys($question->rows), array_keys($question->cols))) + 100;
+
+        $options = new question_display_options();
+        $options->correctness = question_display_options::HIDDEN;
+
+        // Rows shorttext / description and columns description: only for an item of this question.
+        foreach ([qtype_matrix::FILEAREA_ROW_SHORTTEXT, qtype_matrix::FILEAREA_ROW_DESCRIPTION] as $filearea) {
+            $this->assertTrue($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$rowid, 'a.png'], false));
+            $this->assertFalse($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$unknownid, 'a.png'], false));
+        }
+        $filearea = qtype_matrix::FILEAREA_COL_DESCRIPTION;
+        $this->assertTrue($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$colid, 'a.png'], false));
+        $this->assertFalse($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$unknownid, 'a.png'], false));
+
+        // Rows feedback: only when the correctness (and thus the row feedback) is displayed.
+        $filearea = qtype_matrix::FILEAREA_ROW_FEEDBACK;
+        $this->assertFalse($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$rowid, 'a.png'], false));
+        $options->correctness = question_display_options::VISIBLE;
+        $this->assertTrue($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$rowid, 'a.png'], false));
+        $this->assertFalse($question->check_file_access(null, $options, 'qtype_matrix', $filearea, [$unknownid, 'a.png'], false));
+
+        // Unknown file area of the plugin.
+        $this->assertFalse($question->check_file_access(null, $options, 'qtype_matrix', 'unknown', [$rowid, 'a.png'], false));
+    }
 }

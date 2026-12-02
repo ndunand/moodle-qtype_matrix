@@ -1,0 +1,21 @@
+/*
+ * TinyMCE fullscreen on the matrix edit form.
+ */
+
+body#page-question-type-matrix.tox-fullscreen {
+
+  // Menus and context toolbars of TinyMCE must follow the fullscreen editor.
+  .tox.tox-tinymce-aux {
+    position: fixed !important;
+  }
+
+  .modal-dialog .modal-header {
+    height: auto;
+    padding: var(--bs-modal-header-padding);
+  }
+
+  // Hide the sticky (docked) toolbars of the other editors while one is fullscreen.
+  .tox-tinymce:not(.tox-fullscreen) .tox-editor-header {
+    visibility: hidden;
+  }
+}

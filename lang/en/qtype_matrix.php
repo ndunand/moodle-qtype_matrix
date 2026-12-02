@@ -69,10 +69,13 @@ $string['refresh_matrix'] = 'Refresh response matrix';
 $string['rows_shorttext'] = 'Answer statement';
 $string['rows_description'] = 'Description';
 $string['rows_feedback'] = 'Feedback';
+$string['rows_description_title'] = 'Row description';
+$string['rows_feedback_title'] = 'Row feedback';
 
 // Cols
 $string['cols_shorttext'] = 'Response';
 $string['cols_description'] = 'Description';
+$string['cols_description_title'] = 'Column description';
 // Default values for new question cols
 $string['true'] = 'True';
 $string['false'] = 'False';
@@ -123,4 +126,11 @@ $string['colsheader_desc'] = '<p>Shorttext will be used when it\'s present, with
 $string['mustaddupto100'] = 'The sum of all non negative weights in each row must be 100%';
 // FIXME: weightednomultiple string not used right now.
 $string['weightednomultiple'] = 'It doesn\'t make sense to choose weighted grading with multiple answers not allowed';
+
+$string['rowslimitreached'] = 'Rows limit reached';
+$string['colslimitreached'] = 'Columns limit reached';
+$string['maxrows'] = 'Maximum rows';
+$string['maxrows_desc'] = 'Maximum number of rows allowed';
+$string['maxcols'] = 'Maximum columns';
+$string['maxcols_desc'] = 'Maximum number of columns allowed';
 
