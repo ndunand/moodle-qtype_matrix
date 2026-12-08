@@ -144,50 +144,20 @@ function xmldb_qtype_matrix_upgrade(int $oldversion): bool {
 
     $stepdatamigrationversion = 2025093004;
     if ($oldversion < $stepdatamigrationversion) {
+        // Attempt step data contained keys and values using database IDs for rows and cols.
+        // When you create a new question version, you create new database IDs for them.
+        // When you then regrade a question, the attempt data can't be touched and is therefore useless.
+        // We therefore migrate to row/column index based responses.
         // This can be long running depending on how many step data there is.
-        // To avoid timeout problems this is forced to run via CLI.
-        if (!CLI_SCRIPT) {
+        // To avoid timeout problems this is forced to run via CLI, but only if there is something to migrate.
+        if (!CLI_SCRIPT && stepdata_migration_utils::count_old_stepdata() > 0) {
             throw new upgrade_exception('qtype_matrix', $stepdatamigrationversion,
             'The upgrade to '.$stepdatamigrationversion.' MUST be run via CLI to avoid webserver timeouts'
                 .' caused by the potentially long running update process of attempt step data.'
             );
         }
-        // Attempt step data contained keys and values using database IDs for rows and cols.
-        // When you create a new question version, you create new database IDs for them.
-        // When you then regrade a question, the attempt data can't be touched and is therefore useless.
-        // We therefore migrate to row/column index based responses.
-        // First check if we even have any matrix questions.
         $transaction = $DB->start_delegated_transaction();
-        $total = $DB->count_records('question', ['qtype' => 'matrix']);
-        if ($total) {
-            core_php_time_limit::raise();
-            // Ensure we have a base memory limit with which to work.
-            // This should at least amount to 2GB RAM for this process.
-            raise_memory_limit(MEMORY_HUGE);
-            $now = time();
-            // Batch size for processing questions when updating question attempt step data.
-            // The given batch size led to 1.4 GB of the process being matrixinfos.
-            // This was deemed okay because the recordsets do not take much memory.
-            $questionbatchsize = 25000;
-            // Show a progress bar.
-            $pbar = new progress_bar('upgrade_qtype_matrix_stepdata_to_row', 500, true);
-            $offset = 0;
-            while ($offset < $total) {
-                $pbar->update($offset, $total, "Updating attempt data for qtype_matrix questions - $offset/$total questions.");
-                $questionids = array_keys($DB->get_records(
-                    'question', ['qtype' => 'matrix'], 'id ASC', 'id', $offset, $questionbatchsize
-                ));
-                $offset += $questionbatchsize;
-                $matrixinfos = stepdata_migration_utils::extract_matrixinfos($questionids);
-                // Now migrate the cell stepdata for the question batch (also done in batches).
-                stepdata_migration_utils::migrate_stepdata($matrixinfos, $questionids);
-                // Necessary to prevent out of memory errors because PHP didn't garbage collect early enough.
-                unset($matrixinfos);
-                gc_collect_cycles();
-                gc_mem_caches();
-            }
-            $pbar->update($offset, $total, 'Done. Seconds: '.(time() - $now));
-        }
+        stepdata_migration_utils::migrate_all_stepdata();
         $transaction->allow_commit();
         upgrade_plugin_savepoint(true, $stepdatamigrationversion, 'qtype', 'matrix');
     }
@@ -206,6 +176,18 @@ function xmldb_qtype_matrix_upgrade(int $oldversion): bool {
         );
         $dbman->add_field($table, $autopassfield);
         upgrade_plugin_savepoint(true, 2025093005, 'qtype', 'matrix');
+    }
+    if ($oldversion < 2026120700) {
+        // Up to 3.11 the step data migration (2025093004) never wrote its last partial chunk,
+        // leaving up to 99 records per question batch in the old cell format (issue #156).
+        // Re-run the fixed migration: it only touches step data still named cell%.
+        // The leftovers are small, so this does not need to run via CLI.
+        if (stepdata_migration_utils::count_old_stepdata() > 0) {
+            $transaction = $DB->start_delegated_transaction();
+            stepdata_migration_utils::migrate_all_stepdata();
+            $transaction->allow_commit();
+        }
+        upgrade_plugin_savepoint(true, 2026120700, 'qtype', 'matrix');
     }
     return true;
 }
