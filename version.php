@@ -17,8 +17,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'qtype_matrix';
-$plugin->version = 2026120200;
+$plugin->version = 2026120700;
 $plugin->requires = 2024100700; // Moodle 4.5
 $plugin->supported = [405, 503];
-$plugin->release = '3.11 for Moodle 4.5-5.3 (Build: 2026120200)';
+$plugin->release = '3.12 for Moodle 4.5-5.3 (Build: 2026120700)';
 $plugin->maturity = MATURITY_STABLE;

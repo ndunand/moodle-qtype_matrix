@@ -138,7 +138,15 @@ class stepdata_migration_utils {
         return $matrixinfos;
     }
 
-    public static function migrate_stepdata(array &$matrixinfos, array $questionids):void {
+    /**
+     * Migrates the old cell based step data (cellX / cellX_Y) of the given questions to the new
+     * row/column index based format (rowIcolJ).
+     *
+     * @param array $matrixinfos Metadata as returned by extract_matrixinfos().
+     * @param array $questionids Ids of the questions to migrate.
+     * @return int Number of migrated step data records.
+     */
+    public static function migrate_stepdata(array &$matrixinfos, array $questionids): int {
         global $DB;
         $minqid = min($questionids);
         $maxqid = max($questionids);
@@ -148,7 +156,7 @@ class stepdata_migration_utils {
         // This seems to be caused by using lots of CASE statements.
         $celldataupdatechunksize = 100;
         $celldatars = $DB->get_recordset_sql($cellstepdatasql);
-        $nrprocessedchunkcelldata = 0;
+        $nrmigrated = 0;
         $celldataids = [];
         $sqlnamecase = '';
         foreach ($celldatars as $celldata) {
@@ -178,23 +186,100 @@ class stepdata_migration_utils {
             }
             $sqlnamecase .= ' WHEN id = '.$celldata->stepdataid . " THEN '".$newname."'";
             $celldataids[] = $celldata->stepdataid;
-            $nrprocessedchunkcelldata++;
-            if ($nrprocessedchunkcelldata == $celldataupdatechunksize) {
-                // Build a big UPDATE query for each stepdata batch to speed up migration.
-                [$insql, $celldataparams] = $DB->get_in_or_equal($celldataids);
-                $updatesql = 'UPDATE {question_attempt_step_data}';
-                $sqlnamecase = ' SET name = CASE' . $sqlnamecase . ' END';
-                $updatesql .= $sqlnamecase . ", value = '1'";
-                $updatesql .= ' WHERE id '.$insql;
-                $DB->execute($updatesql, $celldataparams);
-
-                $nrprocessedchunkcelldata = 0;
-                unset($celldataids);
+            if (count($celldataids) == $celldataupdatechunksize) {
+                $nrmigrated += self::flush_stepdata_updates($celldataids, $sqlnamecase);
                 $celldataids = [];
                 $sqlnamecase = '';
             }
         }
         $celldatars->close();
         unset($celldatars);
+        // Write the last, partially filled chunk (see issue #156).
+        if ($celldataids) {
+            $nrmigrated += self::flush_stepdata_updates($celldataids, $sqlnamecase);
+        }
+        return $nrmigrated;
+    }
+
+    /**
+     * Writes one chunk of renamed step data with a single UPDATE query to speed up migration.
+     *
+     * @param array $celldataids Ids of the step data records to update.
+     * @param string $sqlnamecase The WHEN ... THEN ... clauses mapping each id to its new name.
+     * @return int Number of updated records.
+     */
+    private static function flush_stepdata_updates(array $celldataids, string $sqlnamecase): int {
+        global $DB;
+        [$insql, $celldataparams] = $DB->get_in_or_equal($celldataids);
+        $updatesql = 'UPDATE {question_attempt_step_data}'
+            . ' SET name = CASE' . $sqlnamecase . ' END'
+            . ", value = '1'"
+            . ' WHERE id ' . $insql;
+        $DB->execute($updatesql, $celldataparams);
+        return count($celldataids);
+    }
+
+    /**
+     * Counts the step data records of matrix questions still using the old cell based format.
+     *
+     * @return int
+     */
+    public static function count_old_stepdata(): int {
+        global $DB;
+        $sql = "SELECT COUNT(qasd.id)
+                  FROM {question} q
+                  JOIN {question_attempts} qa ON qa.questionid = q.id
+                  JOIN {question_attempt_steps} qas ON qas.questionattemptid = qa.id
+                  JOIN {question_attempt_step_data} qasd ON qasd.attemptstepid = qas.id
+                 WHERE q.qtype = :qtype
+                   AND " . $DB->sql_like('qasd.name', ':name');
+        return $DB->count_records_sql($sql, ['qtype' => 'matrix', 'name' => 'cell%']);
+    }
+
+    /**
+     * Migrates the old cell based step data of all matrix questions, in batches of questions.
+     *
+     * Idempotent: only step data still named cell% is touched.
+     *
+     * @param bool $showprogress Whether to display a progress bar (upgrade context).
+     * @return int Number of migrated step data records.
+     */
+    public static function migrate_all_stepdata(bool $showprogress = true): int {
+        global $DB;
+        $total = $DB->count_records('question', ['qtype' => 'matrix']);
+        if (!$total) {
+            return 0;
+        }
+        \core_php_time_limit::raise();
+        // Ensure we have a base memory limit with which to work.
+        // This should at least amount to 2GB RAM for this process.
+        raise_memory_limit(MEMORY_HUGE);
+        $now = time();
+        // Batch size for processing questions when updating question attempt step data.
+        // The given batch size led to 1.4 GB of the process being matrixinfos.
+        // This was deemed okay because the recordsets do not take much memory.
+        $questionbatchsize = 25000;
+        $pbar = $showprogress ? new \progress_bar('upgrade_qtype_matrix_stepdata_to_row', 500, true) : null;
+        $nrmigrated = 0;
+        $offset = 0;
+        while ($offset < $total) {
+            $pbar?->update($offset, $total, "Updating attempt data for qtype_matrix questions - $offset/$total questions.");
+            $questionids = array_keys($DB->get_records(
+                'question', ['qtype' => 'matrix'], 'id ASC', 'id', $offset, $questionbatchsize
+            ));
+            $offset += $questionbatchsize;
+            if (!$questionids) {
+                break;
+            }
+            $matrixinfos = self::extract_matrixinfos($questionids);
+            // Now migrate the cell stepdata for the question batch (also done in batches).
+            $nrmigrated += self::migrate_stepdata($matrixinfos, $questionids);
+            // Necessary to prevent out of memory errors because PHP didn't garbage collect early enough.
+            unset($matrixinfos);
+            gc_collect_cycles();
+            gc_mem_caches();
+        }
+        $pbar?->update($total, $total, 'Done. Seconds: ' . (time() - $now));
+        return $nrmigrated;
     }
 }
